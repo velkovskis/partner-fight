@@ -9,20 +9,23 @@ export const STAGE_W = 640
 export const MAX_HP = 100
 export const ROUNDS_TO_WIN = 2
 export const BODY_HALF_W = 20
-export const STAND_H = 80
-export const CROUCH_H = 50
-const WALK = 3, JUMP_V = 14, GRAVITY = 1
-const HITSTUN = 18, BLOCKSTUN = 10, KNOCK = 6, BLOCK_KNOCK = 4
+// Hurtbox heights and attack boxes are fitted to the Pozac art (Stefan 86px and Noche 80px standing at 2x) and shared by both Fighters.
+export const STAND_H = 84
+export const CROUCH_H = 52
+export const JUMP_V = 14
+const WALK = 3, GRAVITY = 1
+export const HITSTUN = 18, BLOCKSTUN = 10
+const KNOCK = 6, BLOCK_KNOCK = 4
 // Special Move: a projectile (placeholder square) gated by a per-Fighter Cooldown.
 export const COOLDOWN_FRAMES = 180, PROJECTILE_SPEED = 6, PROJECTILE_SIZE = 16, PROJECTILE_Y = 30, PROJECTILE_DAMAGE = 10
 const ROUND_END_FRAMES = 120
 const MATCH_END_FRAMES = 60 // rematch can't be accepted before the end screen has shown
 
-// The shared Moveset's attacks. Punch is high (above a crouching hurtbox), kick is low.
+// The shared Moveset's attacks. Punch is high (above a crouching hurtbox), kick is mid (reaches a crouching Fighter).
 // box: starts `dx` in front of the Fighter, `w` wide, `y` above the feet, `h` tall.
 export const ATTACKS = {
-  [PUNCH]: { startup: 5, active: 3, recovery: 8, damage: 8, box: { dx: 20, w: 40, y: 55, h: 15 } },
-  [KICK]: { startup: 8, active: 4, recovery: 14, damage: 12, box: { dx: 20, w: 55, y: 0, h: 25 } },
+  [PUNCH]: { startup: 5, active: 3, recovery: 8, damage: 8, box: { dx: 20, w: 38, y: 52, h: 22 } },
+  [KICK]: { startup: 8, active: 4, recovery: 14, damage: 12, box: { dx: 20, w: 48, y: 24, h: 34 } },
 } as const
 type AttackKey = keyof typeof ATTACKS
 
@@ -60,7 +63,7 @@ export const createMatch = (): Match => ({
   tick: 0, round: 1, wins: [0, 0], phase: 'fight', timer: 0, rematch: [false, false], fighters: newFighters(), projectiles: [],
 })
 
-const airborne = (f: Fighter) => f.y > 0 || f.vy > 0
+export const airborne = (f: Fighter) => f.y > 0 || f.vy > 0
 export const hurtHeight = (f: Fighter) => (f.crouch ? CROUCH_H : STAND_H)
 
 type Rect = { x0: number; x1: number; y0: number; y1: number }
@@ -78,7 +81,7 @@ export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - PROJECTILE_SI
 const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 
 const holdingAway = (f: Fighter, i: Input) => f.facing * ((i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)) < 0
-const canBlock = (f: Fighter, i: Input) => !airborne(f) && !f.attack && f.stun === 0 && holdingAway(f, i)
+export const canBlock = (f: Fighter, i: Input) => !airborne(f) && !f.attack && f.stun === 0 && holdingAway(f, i)
 
 const control = (f: Fighter, i: Input) => {
   if (f.stun > 0) f.stun--
