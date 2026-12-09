@@ -3,7 +3,7 @@ import { openConnection } from './net/connection'
 import stefanUrl from '../assets/generated/stefan.png'
 import nocheUrl from '../assets/generated/noche.png'
 import { CELL, SCALE, SKINS, pose } from './skins'
-import { GROUND, W, H, VS_MS, drawEffects, drawHud, drawSpecials, drawStage, drawVs, load, playEvents, shake, text } from './presentation'
+import { GROUND, W, H, VS_MS, cover, drawEffects, drawFight, drawHud, drawSpecials, drawStage, drawVs, letterbox, load, playEvents, shake, text } from './presentation'
 import { observe } from './events'
 import { BLOCK, BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, RUSH, SPECIAL, UP, createMatch, hitbox, hurtHeight, step, type Fighter, type Input, type Match, type Side } from './sim/sim'
 
@@ -20,11 +20,14 @@ addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) held[k[0]] &= 
 
 const canvas = document.getElementById('game') as HTMLCanvasElement
 const ctx = canvas.getContext('2d')!
-// Draw at the screen's real pixel size (not 640×360 stretched by CSS) so text and Portraits stay sharp.
+// The canvas spans the window's width. The 640×360 picture is drawn centred at the screen's real pixel size (not stretched by CSS, so text
+// and Portraits stay sharp); a window wider than 16:9 shows `margin` more of the Stage on each side instead of black bars.
+let margin = 0
 const fit = () => {
-  const s = (canvas.clientWidth * devicePixelRatio) / W
-  canvas.width = Math.round(W * s); canvas.height = Math.round(H * s)
-  ctx.setTransform(s, 0, 0, s, 0, 0); ctx.imageSmoothingEnabled = false // resizing the canvas resets both
+  canvas.width = Math.round(canvas.clientWidth * devicePixelRatio); canvas.height = Math.round(canvas.clientHeight * devicePixelRatio)
+  const s = canvas.height / H, dx = Math.round((canvas.width - W * s) / 2)
+  margin = dx / s
+  ctx.setTransform(s, 0, 0, s, dx, 0); ctx.imageSmoothingEnabled = false // resizing the canvas resets both
 }
 fit()
 addEventListener('resize', fit)
@@ -34,9 +37,9 @@ const box = (x0: number, y0: number, y1: number, w: number, fill?: string, strok
   if (fill) { ctx.fillStyle = fill; ctx.fillRect(x0, GROUND - y1, w, y1 - y0) }
   if (stroke) { ctx.strokeStyle = stroke; ctx.strokeRect(x0, GROUND - y1, w, y1 - y0) }
 }
-const drawFighter = (f: Fighter, n: Side, inputs: readonly Input[]) => {
+const drawFighter = (f: Fighter, n: Side, inputs: readonly Input[], m = state) => {
   const skin = SKINS[n]
-  const { row, col, flip } = pose(skin, f, inputs[n]!, state)
+  const { row, col, flip } = pose(skin, f, inputs[n]!, m)
   const trail = f.attack === RUSH && hitbox(f) && !f.attackHit ? 3 : 0 // Frost Rush leaves afterimages behind her
   for (let g = trail; g >= 0; g--) {
     ctx.save()
@@ -61,7 +64,21 @@ const draw = () => {
   drawSpecials(ctx, state)
   drawEffects(ctx)
   ctx.restore()
-  if (menu.hidden) drawHud(ctx, state) // the main menu shows only the Stage and idle Fighters behind it
+  drawHud(ctx, state)
+}
+
+const ENTRANCE_MS = 2200
+/** The Entrance, after the versus screen: both Fighters walk on from off-stage to their marks under letterbox bars while the camera pulls back.
+ *  `t` runs 0..1 on the wall clock, like the versus screen: the sim waits. */
+const drawEntrance = (t: number) => {
+  const walk = Math.min(1, t / 0.8), k = 1.15 - 0.15 * walk, bars = 36 * Math.min(1, (1 - t) * 6) // they stand a beat on their marks as the bars open
+  const m = { ...state, tick: Math.floor((t * ENTRANCE_MS) / TICK_MS) } // the tick only drives the walk cycle
+  ctx.save()
+  ctx.translate(W / 2, GROUND); ctx.scale(k, k); ctx.translate(-W / 2, -GROUND)
+  drawStage(ctx, m)
+  state.fighters.forEach((f, n) => drawFighter({ ...f, x: f.x - f.facing * (1 - walk) * (220 + margin) }, n as Side, walk < 1 ? [RIGHT, LEFT] : [0, 0], m))
+  ctx.restore()
+  letterbox(ctx, bars, bars)
 }
 
 // Wall-clock only drives how many fixed 60 Hz ticks to run; it never enters the sim.
@@ -103,20 +120,24 @@ const adopt = (next: Match) => {
 }
 
 const drawNotice = () => {
-  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(0, 0, W, H)
+  cover(ctx, 'rgba(0,0,0,.7)')
   text(ctx, notice, W / 2, 140, 24)
 }
 
-let last = performance.now(), acc = 0, vsUntil = local ? last + VS_MS : 0 // the versus screen opens every Match (online: once connected)
+let last = performance.now(), acc = 0, vsUntil = local ? last + VS_MS : -Infinity // the versus screen, then the Entrance, open every Match (online: once connected)
 const frame = (now: number) => {
-  if (now < vsUntil) { last = now; acc = 0; drawVs(ctx); requestAnimationFrame(frame); return }
+  if (now < vsUntil + ENTRANCE_MS) { last = now; acc = 0; if (now < vsUntil) drawVs(ctx); else drawEntrance((now - vsUntil) / ENTRANCE_MS); requestAnimationFrame(frame); return }
   acc = Math.min(acc + now - last, 250); last = now
   for (; acc >= TICK_MS; acc -= TICK_MS) {
     if (local) adopt(step(state, held[0], held[1]))
     else if (lockstep) { if (!lockstep.advance(() => held[0] | held[1])) break; adopt(lockstep.match) }
   }
   if (now < vsUntil) drawVs(ctx)
-  else { draw(); if (!local && notice) drawNotice() }
+  else {
+    draw()
+    if (now < vsUntil + ENTRANCE_MS + 700) drawFight(ctx) // the go signal: the fight is live while it shows
+    if (!local && notice) drawNotice()
+  }
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)

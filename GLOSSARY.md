@@ -57,6 +57,10 @@ One fight that lasts until a **KO**; there is no time limit.
 A best-of-three series of **Rounds** between the two **Players**, followed by an offer to rematch.
 _Avoid_: Game, session, battle
 
+**Entrance**:
+The short scene after the versus screen in which both **Fighters** walk onto the stage before a **Match**'s first **Round**. Neither **Player** has control until it ends; the FIGHT! callout then marks the fight as live.
+_Avoid_: Intro, walk-in, Cinematic (that one opens a Special Move)
+
 **Input Delay**:
 The fixed number of frames between a **Player** pressing a button and their **Fighter** acting on it, identical on both devices for the whole **Match**.
 _Avoid_: Lag, latency, ping

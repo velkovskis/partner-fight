@@ -32,6 +32,12 @@ No frame of either body is AI-generated; the only edits are colour swaps and Noc
 | --- | --- | --- | --- |
 | **Luis Zuno (ansimuz)**, "Streets of Fight": `back.png` (city skyline) and the pavement/road tile cropped from `tileset.png` (`assets/stage/`) | The one Stage | https://opengameart.org/content/streets-of-fight | CC0 |
 
+## Main menu (CC-BY 3.0)
+
+| Asset | Used for | Source | Licence |
+| --- | --- | --- | --- |
+| "Cyberpunk Street Environment" by **Luis Zuno (ansimuz)**, ansimuz.com: the three parallax layers, unchanged (`assets/menu/`) | Main menu background | https://opengameart.org/content/cyberpunk-street-environment | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/), attribution required |
+
 ## Sound effects (CC0)
 
 `assets/sfx/`. Vorbis originals converted to WAV (Safari does not play Ogg).

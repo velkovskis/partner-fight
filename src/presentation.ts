@@ -22,6 +22,13 @@ import { CINEMATIC_FRAMES, MAX_HP, MATCH_END_FRAMES, METER_MAX, ROUNDS_TO_WIN, R
 import type { Fx } from './events'
 
 export const W = 640, H = 360, GROUND = 320
+// A window wider than 16:9 shows more of the Stage either side of the 640-wide picture, so whatever spans the screen is drawn this wide.
+// shortcut: reaches one picture-width past each edge (a 48:9 window), widen if a wider screen ever turns up.
+const WIDE_X = -W, WIDE_W = 3 * W
+/** Fill the whole screen with a colour. */
+export const cover = (ctx: CanvasRenderingContext2D, colour: string) => { ctx.fillStyle = colour; ctx.fillRect(WIDE_X, 0, WIDE_W, H) }
+/** Black letterbox bars `top` and `bottom` px tall. */
+export const letterbox = (ctx: CanvasRenderingContext2D, top: number, bottom: number) => { ctx.fillStyle = '#000'; ctx.fillRect(WIDE_X, 0, WIDE_W, top); ctx.fillRect(WIDE_X, H - bottom, WIDE_W, bottom) }
 export const NAMES = ['Stefan', 'Noche'] as const
 // Fighter colours (Portrait frames): magenta and cyan stand out from Stefan's blonde/blue jeans and Noche's orange jacket/green skirt.
 export const FIGHTER_COLOURS = ['#ff3ec8', '#2de2e6'] as const
@@ -100,7 +107,7 @@ export const playEvents = (events: Fx[], now = performance.now()) => {
 export const shake = (now = performance.now()) => (now < shakeUntil ? ((now / 33) & 1 ? 3 : -3) : 0)
 
 // ---- World
-// The Stage is tiled once into a 640×360 canvas and drawn as one image: tiles drawn separately at a
+// The Stage is tiled once into one canvas (WIDE_W across) and drawn as one image: tiles drawn separately at a
 // non-integer screen scale leave hairline gaps between them.
 let stage: HTMLCanvasElement | undefined
 const STAGE_FLOOR_Y = 150
@@ -111,21 +118,21 @@ const push = (m: Match) => (m.phase === 'cinematic' ? Math.min(1, (m.timer + 1) 
 /** During a cinematic the camera pushes in on the caster (the transform stays on `ctx` for the rest of the world) and the Stage dims. */
 export const drawStage = (ctx: CanvasRenderingContext2D, m: Match) => {
   if (!stage && ready(back) && ready(floor)) {
-    stage = Object.assign(document.createElement('canvas'), { width: W, height: H })
+    stage = Object.assign(document.createElement('canvas'), { width: WIDE_W, height: H })
     const g = stage.getContext('2d')!
     g.imageSmoothingEnabled = false
-    g.fillStyle = '#10151f'; g.fillRect(0, 0, W, H)
+    g.fillStyle = '#10151f'; g.fillRect(0, 0, WIDE_W, H)
     const bw = back.naturalWidth * 2
-    for (let x = 0; x < W; x += bw) g.drawImage(back, x, 0, bw, back.naturalHeight * 2)
+    for (let x = (W % bw) - bw; x < WIDE_W; x += bw) g.drawImage(back, x, 0, bw, back.naturalHeight * 2) // a tile still starts at the picture's left edge
     const fw = floor.naturalWidth * 2
-    for (let x = 0; x < W; x += fw) g.drawImage(floor, x, STAGE_FLOOR_Y, fw, floor.naturalHeight * 2)
-    g.fillStyle = 'rgba(8,10,18,.72)'; g.fillRect(0, 0, W, 82) // keeps the HUD readable over the skyline
+    for (let x = (W % fw) - fw; x < WIDE_W; x += fw) g.drawImage(floor, x, STAGE_FLOOR_Y, fw, floor.naturalHeight * 2)
+    g.fillStyle = 'rgba(8,10,18,.72)'; g.fillRect(0, 0, WIDE_W, 82) // keeps the HUD readable over the skyline
   }
   const p = push(m)
   if (p) { const x = m.fighters[m.caster].x, k = 1 + 0.4 * p; ctx.translate(x, GROUND); ctx.scale(k, k); ctx.translate(-x, -GROUND) }
-  if (stage) ctx.drawImage(stage, 0, 0)
-  else { ctx.fillStyle = '#10151f'; ctx.fillRect(0, 0, W, H) }
-  if (p) { ctx.fillStyle = `rgba(4,6,14,${0.6 * p})`; ctx.fillRect(0, 0, W, H) }
+  if (stage) ctx.drawImage(stage, WIDE_X, 0)
+  else cover(ctx, '#10151f')
+  if (p) cover(ctx, `rgba(4,6,14,${0.6 * p})`)
 }
 
 /** A Special Move strip's current frame with its (hx, hy) on the stage point (x, y up from the ground). `turn` rotates it. */
@@ -191,14 +198,23 @@ export const drawPortrait = (ctx: CanvasRenderingContext2D, n: Side, x: number, 
   ctx.lineWidth = 2; ctx.strokeStyle = FIGHTER_COLOURS[n]; ctx.strokeRect(x, y, size, size)
 }
 
-export const text = (ctx: CanvasRenderingContext2D, t: string, x: number, y: number, size: number, align: CanvasTextAlign = 'center') => {
-  ctx.fillStyle = '#fff'; ctx.font = `bold ${size}px monospace`; ctx.textAlign = align; ctx.fillText(t, x, y)
+export const text = (ctx: CanvasRenderingContext2D, t: string, x: number, y: number, size: number, align: CanvasTextAlign = 'center', colour = '#fff') => {
+  ctx.fillStyle = colour; ctx.font = `bold ${size}px monospace`; ctx.textAlign = align; ctx.fillText(t, x, y)
+}
+
+/** The FIGHT! callout in the title's neon: glowing magenta and cyan copies (the Fighter colours) offset behind the white letters. */
+export const drawFight = (ctx: CanvasRenderingContext2D) => {
+  ctx.save()
+  ctx.shadowBlur = 6 * ctx.getTransform().a // shadows ignore the canvas scale: keep the glow the same size on every screen
+  FIGHTER_COLOURS.forEach((c, n) => { const d = n ? -3 : 3; ctx.shadowColor = c; text(ctx, 'FIGHT!', W / 2 + d, 150 + d, 64, 'center', c) })
+  ctx.shadowColor = '#fff'; text(ctx, 'FIGHT!', W / 2, 150, 64)
+  ctx.restore()
 }
 
 export const VS_MS = 2500
 /** The versus screen shown before a Match. */
 export const drawVs = (ctx: CanvasRenderingContext2D) => {
-  ctx.fillStyle = '#0b0e17'; ctx.fillRect(0, 0, W, H)
+  cover(ctx, '#0b0e17')
   const size = 150, y = 70
   drawPortrait(ctx, 0, 60, y, size); drawPortrait(ctx, 1, W - 60 - size, y, size)
   text(ctx, 'VS', W / 2, y + size / 2 + 20, 64)
@@ -209,7 +225,7 @@ export const drawVs = (ctx: CanvasRenderingContext2D) => {
 /** The Match-over overlay: both Portraits (the winner large, the other dimmed) and the rematch prompt. */
 export const drawWin = (ctx: CanvasRenderingContext2D, m: Match) => {
   const w: Side = m.wins[0] > m.wins[1] ? 0 : 1
-  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(0, 0, W, H)
+  cover(ctx, 'rgba(0,0,0,.7)')
   drawPortrait(ctx, w, W / 2 - 170, 40, 140)
   ctx.globalAlpha = 0.5; drawPortrait(ctx, w ? 0 : 1, W / 2 + 40, 90, 90); ctx.globalAlpha = 1
   text(ctx, `${NAMES[w]} wins the Match`, W / 2, 230, 36)
@@ -221,14 +237,14 @@ const SPECIAL_NAMES = ['TOO HOT 2 HANDLE', 'ICE ICE BABY'] as const
 /** The cinematic's screen layer, shown instead of the HUD: letterbox bars, speed lines, and the caster's Portrait and move name sliding in from their side. */
 const drawCutIn = (ctx: CanvasRenderingContext2D, m: Match) => {
   const n = m.caster, p = push(m), t = m.timer, dir = m.fighters[n].facing
-  if (n === 1 && ready(snow)) for (let x = 0; x < W; x += 64) for (let y = 0; y < H; y += 64) ctx.drawImage(snow, (Math.floor(t / 4) % 16) * FX_CELL, 0, FX_CELL, FX_CELL, x, y, 64, 64)
+  if (n === 1 && ready(snow)) for (let x = WIDE_X; x < WIDE_X + WIDE_W; x += 64) for (let y = 0; y < H; y += 64) ctx.drawImage(snow, (Math.floor(t / 4) % 16) * FX_CELL, 0, FX_CELL, FX_CELL, x, y, 64, 64)
   ctx.fillStyle = FIGHTER_COLOURS[n]; ctx.globalAlpha = 0.4 * p
   for (let i = 0; i < 12; i++) { // speed lines streaking the way the caster faces
     const x = ((i * 173 + t * (24 + (i % 5) * 6)) % (W + 200)) - 200
     ctx.fillRect(dir === 1 ? x : W - x - 140, 70 + ((i * 53) % 230), 140, 2)
   }
   ctx.globalAlpha = 1
-  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, 56 * p); ctx.fillRect(0, H - 24 * p, W, 24 * p)
+  letterbox(ctx, 56 * p, 24 * p)
   const slide = (1 - p) * (n === 0 ? -260 : 260) // off-screen on the caster's side until pushed in
   drawPortrait(ctx, n, (n === 0 ? 16 : W - 112) + slide, 8, 96)
   text(ctx, SPECIAL_NAMES[n], (n === 0 ? 128 : W - 128) + slide, 42, 32, n === 0 ? 'left' : 'right')
