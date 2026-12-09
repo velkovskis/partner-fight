@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { observe, type Fx } from './events'
-import { BLOCKSTUN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, STAND_H, createMatch, step, type Input, type Match } from './sim/sim'
+import { BLOCK, BLOCKSTUN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, STAND_H, createMatch, step, type Input, type Match } from './sim/sim'
 
 // Replays inputs and collects every event observed tick by tick, as the render loop does.
 const watch = (s: Match, n: number, i1: Input, i2: Input) => {
@@ -42,7 +42,7 @@ describe('observe', () => {
   })
 
   it('reports a Blocked hit as a block', () => {
-    const { out } = tap(duel(), PUNCH, RIGHT) // P2 faces left, holds away from P1
+    const { out } = tap(duel(), PUNCH, BLOCK)
     expect(out.map((e) => e.kind)).toEqual(['block'])
     expect(BLOCKSTUN).toBeGreaterThan(0)
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COOLDOWN_FRAMES, PROJECTILE_DAMAGE, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match } from './sim'
+import { BLOCK, COOLDOWN_FRAMES, PROJECTILE_DAMAGE, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match } from './sim'
 
 const run = (s: Match, n: number, i1 = 0, i2 = 0) => {
   for (let k = 0; k < n; k++) s = step(s, i1, i2)
@@ -59,9 +59,18 @@ describe('combat', () => {
 
   it('Block reduces damage', () => {
     const open = hpLost(duel(), PUNCH, 0)
-    const blocked = hpLost(duel(), PUNCH, RIGHT) // P2 faces left; holding right is away
+    const blocked = hpLost(duel(), PUNCH, BLOCK)
     expect(blocked).toBeGreaterThan(0)
     expect(blocked).toBeLessThan(open)
+  })
+
+  it('walking away does not Block', () => {
+    expect(hpLost(duel(), PUNCH, RIGHT)).toBe(hpLost(duel(), PUNCH, 0)) // P2 faces left; right is away
+  })
+
+  it('a Fighter holding Block stays put', () => {
+    const s = run(duel(), 10, 0, BLOCK | LEFT | UP | PUNCH)
+    expect(s.fighters[1]).toMatchObject({ x: 340, y: 0, attack: 0 })
   })
 
   it('crouching dodges a high attack (punch) but not a kick', () => {
@@ -135,7 +144,7 @@ describe('special move', () => {
     expect(s.fighters[1].hp).toBe(100 - PROJECTILE_DAMAGE)
   })
   it('blocked projectile does reduced damage', () => {
-    const s = run(withSpecialRange(), 20, SPECIAL_, RIGHT) // P2 faces left; holding right is away
+    const s = run(withSpecialRange(), 20, SPECIAL_, BLOCK)
     expect(s.fighters[1].hp).toBe(100 - (PROJECTILE_DAMAGE >> 2))
   })
   it('disappears off-screen', () => {

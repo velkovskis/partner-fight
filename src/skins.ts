@@ -5,7 +5,7 @@ import { ATTACKS, BLOCKSTUN, COOLDOWN_FRAMES, HITSTUN, JUMP_V, LEFT, PUNCH, RIGH
 export const CELL = 96 // source frame size; the sheets are 96x96 cells (row, col)
 export const SCALE = 2 // integer scale, nearest-neighbour
 
-type Frames = { row: number; frames: readonly number[] }
+type Frames = { row: number; frames: readonly number[]; facesLeft?: true } // facesLeft: this row's art is drawn facing left
 type Attack = { row: number; startup: readonly number[]; active: readonly number[]; recovery: readonly number[] }
 export type Skin = {
   foot: number // sheet row just below the feet, so every frame stands on the ground line
@@ -18,7 +18,7 @@ export const STEFAN: Skin = {
   foot: 94,
   idle: { row: 0, frames: [0, 1, 2, 3, 4, 5, 6, 7] },
   walk: { row: 10, frames: [0, 1, 2, 3, 4, 5, 6, 7] },
-  jump: { row: 5, frames: [0, 1, 2, 3] },
+  jump: { row: 5, frames: [0, 1, 2, 3], facesLeft: true },
   crouch: { row: 12, frames: [1, 2] },
   block: { row: 7, frames: [0, 1, 2] },
   hit: { row: 8, frames: [0, 1, 2, 3] },
@@ -46,12 +46,12 @@ export const SKINS: readonly [Skin, Skin] = [STEFAN, NOCHE]
 
 const SPECIAL_POSE_TICKS = 14
 
-export type Pose = { row: number; col: number }
+export type Pose = { row: number; col: number; flip?: boolean } // flip: mirror the frame so it faces the way the Fighter does
 
 /** `i` of `n` steps spread evenly over `frames`. */
 const spread = (frames: readonly number[], i: number, n: number) => frames[Math.min(frames.length - 1, Math.floor((i * frames.length) / n))]!
 const cycle = (a: Frames, tick: number, every: number): Pose => ({ row: a.row, col: a.frames[Math.floor(tick / every) % a.frames.length]! })
-const pick = (a: Frames, i: number, n: number): Pose => ({ row: a.row, col: spread(a.frames, i, n) })
+const pick = (a: Frames, i: number, n: number): Pose => ({ row: a.row, col: spread(a.frames, i, n), flip: a.facesLeft })
 
 /** The sprite frame for a Fighter this tick. `held` is that Player's input on the last stepped tick (walk and Block show before the sim moves). */
 export const pose = (skin: Skin, f: Fighter, held: Input, m: Match): Pose => {

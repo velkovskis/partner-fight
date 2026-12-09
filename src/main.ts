@@ -5,12 +5,12 @@ import nocheUrl from '../assets/generated/noche.png'
 import { CELL, SCALE, SKINS, pose } from './skins'
 import { GROUND, W, H, VS_MS, drawEffects, drawHud, drawProjectiles, drawStage, drawVs, load, playEvents, shake, text } from './presentation'
 import { observe } from './events'
-import { BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, hurtHeight, step, type Fighter, type Input, type Match, type Side } from './sim/sim'
+import { BLOCK, BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, hurtHeight, step, type Fighter, type Input, type Match, type Side } from './sim/sim'
 
 // `?local`: both Players on one keyboard. Online: each device reads only its own keyboard (either key set).
 const KEYS: Record<string, [Side, Input]> = {
-  KeyA: [0, LEFT], KeyD: [0, RIGHT], KeyW: [0, UP], KeyS: [0, DOWN], KeyF: [0, PUNCH], KeyG: [0, KICK], KeyH: [0, SPECIAL],
-  ArrowLeft: [1, LEFT], ArrowRight: [1, RIGHT], ArrowUp: [1, UP], ArrowDown: [1, DOWN], KeyK: [1, PUNCH], KeyL: [1, KICK], Semicolon: [1, SPECIAL],
+  KeyA: [0, LEFT], KeyD: [0, RIGHT], KeyW: [0, UP], KeyS: [0, DOWN], KeyF: [0, PUNCH], KeyG: [0, KICK], KeyH: [0, SPECIAL], KeyR: [0, BLOCK],
+  ArrowLeft: [1, LEFT], ArrowRight: [1, RIGHT], ArrowUp: [1, UP], ArrowDown: [1, DOWN], KeyK: [1, PUNCH], KeyL: [1, KICK], Semicolon: [1, SPECIAL], KeyO: [1, BLOCK],
 }
 const sheets = [stefanUrl, nocheUrl].map(load)
 let showBoxes = false // B toggles the hurtbox/hitbox overlay (dev builds only)
@@ -36,10 +36,10 @@ const box = (x0: number, y0: number, y1: number, w: number, fill?: string, strok
 }
 const drawFighter = (f: Fighter, n: Side, inputs: readonly Input[]) => {
   const skin = SKINS[n]
-  const { row, col } = pose(skin, f, inputs[n]!, state)
+  const { row, col, flip } = pose(skin, f, inputs[n]!, state)
   ctx.save()
   ctx.translate(f.x, GROUND - f.y - skin.foot * SCALE) // sprite feet on the ground line, centred on the Fighter
-  ctx.scale(f.facing, 1) // sheets face right
+  ctx.scale(flip ? -f.facing : f.facing, 1) // sheets face right, except rows marked facesLeft
   ctx.drawImage(sheets[n]!, col * CELL, row * CELL, CELL, CELL, -(CELL / 2) * SCALE, 0, CELL * SCALE, CELL * SCALE)
   ctx.restore()
   if (!showBoxes) return

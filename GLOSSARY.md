@@ -36,7 +36,7 @@ _Avoid_: Super, ultimate, hadouken
 The time after a **Special Move** during which that **Fighter** cannot use it again.
 
 **Block**:
-Holding away from the opponent to take reduced or no damage from an attack.
+Holding the Block button to take reduced damage from an attack. A blocking **Fighter** stands (or crouches) still.
 _Avoid_: Guard, defend, parry
 
 **KO**:

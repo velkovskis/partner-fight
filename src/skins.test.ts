@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DOWN, KICK, LEFT, PUNCH, SPECIAL, UP, createMatch, hitbox, step, type Match } from './sim/sim'
+import { BLOCK, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, step, type Match } from './sim/sim'
 import { SKINS, pose } from './skins'
 
 const duel = (gap = 40) => {
@@ -32,9 +32,13 @@ describe.each(SKINS)('Skin %#', (skin) => {
 
     let b = duel()
     b = step(b, 0, PUNCH)
-    for (let t = 0; t < 12; t++) b = step(b, LEFT, 0)
+    for (let t = 0; t < 12; t++) b = step(b, BLOCK, 0)
     expect(b.fighters[0].blocked).toBe(true)
-    expect(pose(skin, b.fighters[0], LEFT, b).row).toBe(skin.block.row)
+    expect(pose(skin, b.fighters[0], BLOCK, b).row).toBe(skin.block.row)
+
+    const back = step(duel(300), LEFT, 0) // walking away from the opponent
+    expect(pose(skin, back.fighters[0], LEFT, back).row).toBe(skin.walk.row)
+    expect(pose(skin, back.fighters[1], RIGHT, back).row).toBe(skin.walk.row)
 
     const ko = duel(); ko.fighters[0].hp = 0
     expect(pose(skin, ko.fighters[0], 0, ko).row).toBe(skin.knockdown.row)

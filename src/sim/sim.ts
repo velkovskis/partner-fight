@@ -1,8 +1,8 @@
 // Deterministic fight simulation (ADR 0001): integers only, fixed 60 Hz tick, no clock, no randomness.
 // Coordinates: x is world pixels, y is height above the ground (up is positive).
 
-// Input bitmask, one per Player per tick. SPECIAL fires the Special Move.
-export const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, PUNCH = 16, KICK = 32, SPECIAL = 64
+// Input bitmask, one per Player per tick. SPECIAL fires the Special Move; BLOCK guards while held.
+export const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, PUNCH = 16, KICK = 32, SPECIAL = 64, BLOCK = 128
 export type Input = number
 /** Which Player/Fighter: 0 = left (opener), 1 = right. */
 export type Side = 0 | 1
@@ -82,8 +82,7 @@ export const hitbox = (f: Fighter): Rect | null => {
 export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - (PROJECTILE_SIZE >> 1), x1: p.x + (PROJECTILE_SIZE >> 1), y0: p.y, y1: p.y + PROJECTILE_SIZE })
 const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 
-const holdingAway = (f: Fighter, i: Input) => f.facing * ((i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)) < 0
-export const canBlock = (f: Fighter, i: Input) => !airborne(f) && !f.attack && f.stun === 0 && holdingAway(f, i)
+export const canBlock = (f: Fighter, i: Input) => !airborne(f) && !f.attack && f.stun === 0 && (i & BLOCK) !== 0
 
 const control = (f: Fighter, i: Input) => {
   if (f.stun > 0) f.stun--
@@ -92,6 +91,7 @@ const control = (f: Fighter, i: Input) => {
     if (++f.attackFrame >= a.startup + a.active + a.recovery) { f.attack = 0; f.attackFrame = 0; f.attackHit = false }
   } else if (!airborne(f)) {
     f.crouch = (i & DOWN) !== 0
+    if (i & BLOCK) return // guarding: stand (or crouch) still, no attacks or jumps
     const dir = (i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)
     if (i & PUNCH) f.attack = PUNCH
     else if (i & KICK) f.attack = KICK

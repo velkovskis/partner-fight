@@ -22,7 +22,7 @@ export const parseMsg = (d: unknown): Msg | null => {
   const m = d as Record<string, unknown> | null
   if (typeof m !== 'object' || m === null) return null
   switch (m.t) {
-    case 'input': return nat(m.tick) && nat(m.input) && m.input < 128 ? { t: 'input', tick: m.tick, input: m.input } : null
+    case 'input': return nat(m.tick) && nat(m.input) && m.input < 256 ? { t: 'input', tick: m.tick, input: m.input } : null
     case 'sum': return nat(m.tick) && nat(m.hash) && m.hash < 2 ** 32 ? { t: 'sum', tick: m.tick, hash: m.hash } : null
     case 'ping': case 'pong': return Number.isSafeInteger(m.id) ? { t: m.t, id: m.id as number } : null
     case 'delay': return nat(m.frames) && m.frames >= 1 && m.frames <= MAX_DELAY ? { t: 'delay', frames: m.frames } : null
