@@ -1,0 +1,65 @@
+import { BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, ROUNDS_TO_WIN, MAX_HP, STAGE_W, createMatch, hitbox, hurtHeight, step, type Fighter, type Input } from './sim/sim'
+
+// Dev mode: both Players on one keyboard.
+const KEYS: Record<string, [0 | 1, Input]> = {
+  KeyA: [0, LEFT], KeyD: [0, RIGHT], KeyW: [0, UP], KeyS: [0, DOWN], KeyF: [0, PUNCH], KeyG: [0, KICK], KeyH: [0, SPECIAL],
+  ArrowLeft: [1, LEFT], ArrowRight: [1, RIGHT], ArrowUp: [1, UP], ArrowDown: [1, DOWN], KeyK: [1, PUNCH], KeyL: [1, KICK], Semicolon: [1, SPECIAL],
+}
+const NAMES = ['Stefan', 'Noche']
+const COLOURS = ['#4a7bd0', '#e8892b']
+const held: [Input, Input] = [0, 0]
+addEventListener('keydown', (e) => { const k = KEYS[e.code]; if (k) { held[k[0]] |= k[1]; e.preventDefault() } })
+addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) held[k[0]] &= ~k[1] })
+
+const ctx = (document.getElementById('game') as HTMLCanvasElement).getContext('2d')!
+const W = 640, GROUND = 320
+let state = createMatch()
+
+const box = (x0: number, y0: number, y1: number, w: number, fill?: string, stroke?: string) => {
+  if (fill) { ctx.fillStyle = fill; ctx.fillRect(x0, GROUND - y1, w, y1 - y0) }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.strokeRect(x0, GROUND - y1, w, y1 - y0) }
+}
+const drawFighter = (f: Fighter, colour: string) => {
+  const h = hurtHeight(f)
+  ctx.globalAlpha = f.hp === 0 ? 0.35 : 1
+  box(f.x - BODY_HALF_W, f.y, f.y + h, 2 * BODY_HALF_W, colour)
+  ctx.globalAlpha = 1
+  box(f.x + f.facing * 8 - 3, f.y + h - 20, f.y + h - 14, 6, '#fff') // eye marks facing
+  if (f.stun > 0) box(f.x - BODY_HALF_W, f.y, f.y + h, 2 * BODY_HALF_W, undefined, f.blocked ? '#6cf' : '#f44')
+  const hb = hitbox(f)
+  if (hb) box(hb.x0, hb.y0, hb.y1, hb.x1 - hb.x0, 'rgba(255,60,60,.5)')
+}
+const centred = (t: string, y: number, size = 32) => { ctx.fillStyle = '#fff'; ctx.font = `bold ${size}px monospace`; ctx.textAlign = 'center'; ctx.fillText(t, W / 2, y) }
+
+const draw = () => {
+  ctx.fillStyle = '#223'; ctx.fillRect(0, 0, W, 360)
+  ctx.fillStyle = '#343'; ctx.fillRect(0, GROUND, W, 40)
+  state.fighters.forEach((f, n) => drawFighter(f, COLOURS[n]!))
+  state.fighters.forEach((f, n) => {
+    const w = 250, x = n === 0 ? 20 : STAGE_W - 20 - w
+    ctx.fillStyle = '#400'; ctx.fillRect(x, 30, w, 18)
+    const fill = (w * f.hp) / MAX_HP
+    ctx.fillStyle = '#e33'; ctx.fillRect(n === 0 ? x : x + w - fill, 30, fill, 18)
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.textAlign = n === 0 ? 'left' : 'right'
+    ctx.fillText(NAMES[n]!, n === 0 ? x : x + w, 24)
+    for (let r = 0; r < ROUNDS_TO_WIN; r++) { ctx.fillStyle = r < state.wins[n]! ? '#fc0' : '#555'; ctx.fillRect(n === 0 ? x + r * 16 : x + w - 12 - r * 16, 54, 12, 12) }
+  })
+  if (state.phase === 'roundOver') centred('KO!', 150, 64)
+  if (state.phase === 'matchOver' && state.timer >= 60) {
+    const w = state.wins[0]! > state.wins[1]! ? 0 : 1
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, 0, W, 360)
+    centred(`${NAMES[w]} wins the Match`, 150, 40)
+    centred('Rematch: both Players press punch', 200, 20)
+    centred(`${state.rematch.filter(Boolean).length}/2 ready`, 230, 20)
+  }
+}
+
+// Wall-clock only drives how many fixed 60 Hz ticks to run; it never enters the sim.
+let last = performance.now(), acc = 0
+const frame = (now: number) => {
+  acc = Math.min(acc + now - last, 250); last = now
+  for (; acc >= 1000 / 60; acc -= 1000 / 60) state = step(state, held[0], held[1])
+  draw()
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
