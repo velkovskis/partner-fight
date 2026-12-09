@@ -1,0 +1,53 @@
+# Partner Fight
+
+A two-player, real-time, Street Fighter-style browser fighting game where the only two **Fighters** are pixel-art likenesses of the two **Players**.
+
+## Language
+
+### People and characters
+
+**Player**:
+One of the two real people playing, each on their own device.
+_Avoid_: User, client, peer
+
+**Fighter**:
+The on-screen character a **Player** controls; one per **Player**, each wearing that Player's likeness.
+_Avoid_: Character, avatar, hero
+
+**Skin**:
+The visual appearance of a **Fighter** (head and colours); both Fighters share one **Moveset** and differ only by Skin.
+_Avoid_: Costume, model
+
+**Moveset**:
+The complete set of actions a **Fighter** can perform: walk, crouch, jump, punch, kick, **Block** and **Special Move**.
+_Avoid_: Abilities, kit
+
+### Combat
+
+**Special Move**:
+A projectile attack triggered by a dedicated button and gated by a **Cooldown**.
+_Avoid_: Super, ultimate, hadouken
+
+**Cooldown**:
+The time after a **Special Move** during which that **Fighter** cannot use it again.
+
+**Block**:
+Holding away from the opponent to take reduced or no damage from an attack.
+_Avoid_: Guard, defend, parry
+
+**KO**:
+The moment a **Fighter**'s health reaches zero, ending the **Round**.
+_Avoid_: Death, kill
+
+### Match structure
+
+**Round**:
+One fight that lasts until a **KO**; there is no time limit.
+
+**Match**:
+A best-of-three series of **Rounds** between the two **Players**, followed by an offer to rematch.
+_Avoid_: Game, session, battle
+
+**Input Delay**:
+The fixed number of frames between a **Player** pressing a button and their **Fighter** acting on it, identical on both devices for the whole **Match**.
+_Avoid_: Lag, latency, ping
