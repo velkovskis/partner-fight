@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DOWN, KICK, LEFT, PUNCH, UP, createMatch, hitbox, step, type Match } from './sim/sim'
+import { DOWN, KICK, LEFT, PUNCH, SPECIAL, UP, createMatch, hitbox, step, type Match } from './sim/sim'
 import { SKINS, pose } from './skins'
 
 const duel = (gap = 40) => {
@@ -38,6 +38,9 @@ describe.each(SKINS)('$name Skin', (skin) => {
 
     const ko = duel(); ko.fighters[0].hp = 0
     expect(pose(skin, ko.fighters[0], 0, ko).row).toBe(skin.knockdown.row)
+
+    const sp = step(duel(300), SPECIAL, 0)
+    expect(pose(skin, sp.fighters[0], 0, sp)).toEqual({ row: skin.special.row, col: skin.special.frames[0] })
 
     const c = step(duel(300), DOWN, 0)
     expect(pose(skin, c.fighters[0], DOWN, c).row).toBe(skin.crouch.row)

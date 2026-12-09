@@ -1,6 +1,6 @@
 // Skins: which Pozac sprite frame a Fighter shows. Pure and render-only: the sim never sees it, so both
 // Fighters share one Moveset and identical hitboxes/hurtboxes whatever their art looks like (ADR 0003).
-import { ATTACKS, BLOCKSTUN, HITSTUN, JUMP_V, LEFT, PUNCH, RIGHT, airborne, canBlock, type Fighter, type Input, type Match } from './sim/sim'
+import { ATTACKS, BLOCKSTUN, COOLDOWN_FRAMES, HITSTUN, JUMP_V, LEFT, PUNCH, RIGHT, airborne, canBlock, type Fighter, type Input, type Match } from './sim/sim'
 
 export const CELL = 96 // source frame size; the sheets are 96x96 cells (row, col)
 export const SCALE = 2 // integer scale, nearest-neighbour
@@ -45,6 +45,8 @@ export const NOCHE: Skin = {
 
 export const SKINS: readonly [Skin, Skin] = [STEFAN, NOCHE]
 
+const SPECIAL_POSE_TICKS = 14
+
 export type Pose = { row: number; col: number }
 
 /** `i` of `n` steps spread evenly over `frames`. */
@@ -64,6 +66,7 @@ export const pose = (skin: Skin, f: Fighter, held: Input, m: Match): Pose => {
     return { row: a.row, col }
   }
   if (airborne(f)) return pick(skin.jump, JUMP_V - f.vy, 2 * JUMP_V + 1)
+  if (f.cooldown > COOLDOWN_FRAMES - SPECIAL_POSE_TICKS) return pick(skin.special, 0, 1) // just threw the Special Move
   if (f.crouch) return pick(skin.crouch, 0, 1)
   if (canBlock(f, held)) return pick(skin.block, 0, 1)
   return cycle(held & (LEFT | RIGHT) ? skin.walk : skin.idle, m.tick, 6)

@@ -1,7 +1,7 @@
 import stefanUrl from '../assets/generated/stefan.png'
 import nocheUrl from '../assets/generated/noche.png'
 import { CELL, SCALE, SKINS, pose } from './skins'
-import { BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, ROUNDS_TO_WIN, MAX_HP, STAGE_W, createMatch, hitbox, hurtHeight, step, type Fighter, type Input } from './sim/sim'
+import { BODY_HALF_W, COOLDOWN_FRAMES, projectileBox, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, ROUNDS_TO_WIN, MAX_HP, STAGE_W, createMatch, hitbox, hurtHeight, step, type Fighter, type Input } from './sim/sim'
 
 // Dev mode: both Players on one keyboard.
 const KEYS: Record<string, [0 | 1, Input]> = {
@@ -9,6 +9,7 @@ const KEYS: Record<string, [0 | 1, Input]> = {
   ArrowLeft: [1, LEFT], ArrowRight: [1, RIGHT], ArrowUp: [1, UP], ArrowDown: [1, DOWN], KeyK: [1, PUNCH], KeyL: [1, KICK], Semicolon: [1, SPECIAL],
 }
 const NAMES = ['Stefan', 'Noche']
+const COLOURS = ['#4a7bd0', '#e8892b'] // projectile placeholders until a Special Move sprite exists
 const sheets = [stefanUrl, nocheUrl].map((src) => Object.assign(new Image(), { src }))
 let showBoxes = false // B toggles the hurtbox/hitbox overlay
 const held: [Input, Input] = [0, 0]
@@ -43,6 +44,8 @@ const draw = () => {
   ctx.fillStyle = '#223'; ctx.fillRect(0, 0, W, 360)
   ctx.fillStyle = '#343'; ctx.fillRect(0, GROUND, W, 40)
   state.fighters.forEach((f, n) => drawFighter(f, n as 0 | 1))
+  ctx.globalAlpha = 1
+  for (const p of state.projectiles) { const b = projectileBox(p); box(b.x0, b.y0, b.y1, b.x1 - b.x0, COLOURS[p.owner]) }
   state.fighters.forEach((f, n) => {
     const w = 250, x = n === 0 ? 20 : STAGE_W - 20 - w
     ctx.fillStyle = '#400'; ctx.fillRect(x, 30, w, 18)
@@ -50,6 +53,9 @@ const draw = () => {
     ctx.fillStyle = '#e33'; ctx.fillRect(n === 0 ? x : x + w - fill, 30, fill, 18)
     ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.textAlign = n === 0 ? 'left' : 'right'
     ctx.fillText(NAMES[n]!, n === 0 ? x : x + w, 24)
+    const cd = (w * (COOLDOWN_FRAMES - f.cooldown)) / COOLDOWN_FRAMES // Cooldown bar: full = Special Move ready
+    ctx.fillStyle = '#334'; ctx.fillRect(x, 70, w, 6)
+    ctx.fillStyle = f.cooldown === 0 ? '#6f6' : '#68a'; ctx.fillRect(n === 0 ? x : x + w - cd, 70, cd, 6)
     for (let r = 0; r < ROUNDS_TO_WIN; r++) { ctx.fillStyle = r < state.wins[n]! ? '#fc0' : '#555'; ctx.fillRect(n === 0 ? x + r * 16 : x + w - 12 - r * 16, 54, 12, 12) }
   })
   if (state.phase === 'roundOver') centred('KO!', 150, 64)
