@@ -229,7 +229,7 @@ export const drawWin = (ctx: CanvasRenderingContext2D, m: Match) => {
   drawPortrait(ctx, w, W / 2 - 170, 40, 140)
   ctx.globalAlpha = 0.5; drawPortrait(ctx, w ? 0 : 1, W / 2 + 40, 90, 90); ctx.globalAlpha = 1
   text(ctx, `${NAMES[w]} wins the Match`, W / 2, 230, 36)
-  text(ctx, 'Rematch: both Players press punch', W / 2, 270, 20)
+  text(ctx, 'Press the punch button to rematch', W / 2, 270, 20)
   text(ctx, `${m.rematch.filter(Boolean).length}/2 ready`, W / 2, 300, 20)
 }
 
