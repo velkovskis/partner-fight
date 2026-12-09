@@ -14,5 +14,5 @@ The Pozac licence permits use and modification in games but forbids redistributi
 
 ## Consequences
 
-- Neither pack has a crouch; it is faked from existing frames. Stefan's pack does not list a punch, so check the purchased files first and fake a jab from the ready stance if it is missing.
+- Neither pack has a dedicated crouch, so the crouched frames of the "lift object" animation stand in. Neither pack has a separate hair layer either, so recolours work on exact colours and are limited by region where a colour is shared.
 - Noche's white skirt flowers are single pixels placed on every frame, not a colour swap.
