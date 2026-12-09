@@ -15,8 +15,12 @@ The on-screen character a **Player** controls; one per **Player**, each wearing 
 _Avoid_: Character, avatar, hero
 
 **Skin**:
-The visual appearance of a **Fighter** (head and colours); both Fighters share one **Moveset** and differ only by Skin.
+The visual appearance of a **Fighter**: a body sprite set plus that Player's hair and outfit colours. The two Fighters have different Skins but one shared **Moveset**.
 _Avoid_: Costume, model
+
+**Portrait**:
+A larger pixel-art picture of a **Player**'s face, shown beside the health bar and on the versus and win screens. This is where the Player's likeness lives; the in-fight **Fighter** is too small to carry a face.
+_Avoid_: Avatar, headshot, profile picture
 
 **Moveset**:
 The complete set of actions a **Fighter** can perform: walk, crouch, jump, punch, kick, **Block** and **Special Move**.
