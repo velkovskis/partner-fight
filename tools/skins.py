@@ -45,7 +45,6 @@ STEFAN = table({
 HAIR = table({"c26223": BLOND["light"], "a83e1e": BLOND["mid"]})
 HAIR_DARK = (0x40, 0x0f, 0x22)  # also on the jacket: split by region
 JACKET = table({"c01126": "ec7a1c", "8e0828": "bd5410", "5e0928": "8a3a0b"})
-JACKET_DARK = (0x40, 0x0f, 0x22)
 SKIRT = table({"4f799c": "62b04f", "436991": "4a9642", "2d4677": "2f6c33"})
 BOOT = table({"414243": "744a2a", "404142": "5f3b20"})  # boots and smears behind them
 INK = (0x1a, 0x14, 0x2a)  # outline/fists, but also part of the black crop top and boots
@@ -100,7 +99,7 @@ BLACKS = {INK, *BOOT}  # the black crop top and the black boots are drawn with t
 MIN_PART = 6  # smaller dark bits are fist/eye outlines and stay as drawn
 MAX_CROP = 60  # ...and a long dark streak is a kick smear, not a crop top
 JACKET_SHARE = 0.25  # a dark part mostly bordered by jacket is the crop top
-BOOT_ZONE = 12  # ...unless it reaches the bottom of the sprite (crouched boots touch the jacket)
+BOOT_ZONE = 12  # ...unless it reaches the bottom of the sprite (crouched boots touch the jacket); not for a Fighter lying down, whose body is at the bottom
 
 
 def black_parts(frame):
@@ -108,6 +107,8 @@ def black_parts(frame):
     px = frame.load()
     opaque = [(x, y) for y in range(CELL) for x in range(CELL) if px[x, y][3]]
     bottom = max(y for _, y in opaque) if opaque else 0
+    lying = bool(opaque) and 3 * (max(x for x, _ in opaque) - min(x for x, _ in opaque)) > 4 * (bottom - min(y for _, y in opaque))
+    zone = 0 if lying else BOOT_ZONE
     seen, label = set(), {}
     for start in opaque:
         if start in seen or px[start][:3] not in BLACKS:
@@ -127,7 +128,7 @@ def black_parts(frame):
             continue
         around = [c for x, y in part for c in neighbours(px, x, y) if c not in BLACKS]
         jacket = sum(c in JACKET for c in around) / max(1, len(around))
-        crop = jacket >= JACKET_SHARE and len(part) <= MAX_CROP and max(y for _, y in part) < bottom - BOOT_ZONE
+        crop = jacket >= JACKET_SHARE and len(part) <= MAX_CROP and max(y for _, y in part) < bottom - zone
         for q in part:
             label[q] = "crop" if crop else "boot"
     return label

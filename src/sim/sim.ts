@@ -4,6 +4,8 @@
 // Input bitmask, one per Player per tick. SPECIAL fires the Special Move.
 export const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, PUNCH = 16, KICK = 32, SPECIAL = 64
 export type Input = number
+/** Which Player/Fighter: 0 = left (opener), 1 = right. */
+export type Side = 0 | 1
 
 export const STAGE_W = 640
 export const MAX_HP = 100
@@ -19,7 +21,7 @@ const KNOCK = 6, BLOCK_KNOCK = 4
 // Special Move: a projectile (placeholder square) gated by a per-Fighter Cooldown.
 export const COOLDOWN_FRAMES = 180, PROJECTILE_SPEED = 6, PROJECTILE_SIZE = 16, PROJECTILE_Y = 30, PROJECTILE_DAMAGE = 10
 const ROUND_END_FRAMES = 120
-const MATCH_END_FRAMES = 60 // rematch can't be accepted before the end screen has shown
+export const MATCH_END_FRAMES = 60 // rematch can't be accepted before the end screen has shown
 
 // The shared Moveset's attacks. Punch is high (above a crouching hurtbox), kick is mid (reaches a crouching Fighter).
 // box: starts `dx` in front of the Fighter, `w` wide, `y` above the feet, `h` tall.
@@ -41,7 +43,7 @@ export type Fighter = {
   blocked: boolean // current stun came from a Block
   cooldown: number // frames until the Special Move can fire again
 }
-export type Projectile = { x: number; y: number; vx: number; owner: 0 | 1 }
+export type Projectile = { x: number; y: number; vx: number; owner: Side }
 export type Match = {
   tick: number
   round: number
@@ -77,7 +79,7 @@ export const hitbox = (f: Fighter): Rect | null => {
   const a0 = f.x + f.facing * a.box.dx, a1 = a0 + f.facing * a.box.w
   return { x0: Math.min(a0, a1), x1: Math.max(a0, a1), y0: f.y + a.box.y, y1: f.y + a.box.y + a.box.h }
 }
-export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - PROJECTILE_SIZE / 2, x1: p.x + PROJECTILE_SIZE / 2, y0: p.y, y1: p.y + PROJECTILE_SIZE })
+export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - PROJECTILE_SIZE >> 1, x1: p.x + (PROJECTILE_SIZE >> 1), y0: p.y, y1: p.y + PROJECTILE_SIZE })
 const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 
 const holdingAway = (f: Fighter, i: Input) => f.facing * ((i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)) < 0
@@ -107,11 +109,20 @@ const control = (f: Fighter, i: Input) => {
 }
 
 /** Fire the Special Move if the Fighter is idle on the ground and off Cooldown. */
-const fireSpecial = (s: Match, n: 0 | 1, i: Input) => {
+const fireSpecial = (s: Match, n: Side, i: Input) => {
   const f = s.fighters[n]
   if (!(i & SPECIAL) || f.cooldown > 0 || f.attack || f.stun > 0 || airborne(f)) return
   f.cooldown = COOLDOWN_FRAMES
-  s.projectiles.push({ x: f.x + f.facing * (BODY_HALF_W + PROJECTILE_SIZE / 2), y: PROJECTILE_Y, vx: f.facing * PROJECTILE_SPEED, owner: n })
+  s.projectiles.push({ x: f.x + f.facing * (BODY_HALF_W + (PROJECTILE_SIZE >> 1)), y: PROJECTILE_Y, vx: f.facing * PROJECTILE_SPEED, owner: n })
+}
+
+/** Damage, stun and knockback (`dir`: +1 pushes right) for a hit that connects, or is Blocked. */
+const applyHit = (t: Fighter, damage: number, blocked: boolean, dir: 1 | -1) => {
+  t.hp = Math.max(0, t.hp - (blocked ? damage >> 2 : damage))
+  t.stun = blocked ? BLOCKSTUN : HITSTUN
+  t.blocked = blocked
+  t.attack = 0; t.attackFrame = 0; t.attackHit = false; t.crouch = false
+  t.x += dir * (blocked ? BLOCK_KNOCK : KNOCK)
 }
 
 const moveProjectiles = (s: Match, inputs: [Input, Input]) => {
@@ -119,14 +130,9 @@ const moveProjectiles = (s: Match, inputs: [Input, Input]) => {
   s.projectiles = s.projectiles.filter((p) => {
     p.x += p.vx
     if (p.x < 0 || p.x > STAGE_W) return false
-    const o = (1 - p.owner) as 0 | 1, t = fs[o]
+    const o: Side = p.owner ? 0 : 1, t = fs[o]
     if (!overlap(projectileBox(p), hurtbox(t))) return true
-    const blocked = canBlock(t, inputs[o])
-    t.hp = Math.max(0, t.hp - (blocked ? PROJECTILE_DAMAGE >> 2 : PROJECTILE_DAMAGE))
-    t.stun = blocked ? BLOCKSTUN : HITSTUN
-    t.blocked = blocked
-    t.attack = 0; t.attackFrame = 0; t.attackHit = false; t.crouch = false
-    t.x += (p.vx > 0 ? 1 : -1) * (blocked ? BLOCK_KNOCK : KNOCK)
+    applyHit(t, PROJECTILE_DAMAGE, canBlock(t, inputs[o]), p.vx > 0 ? 1 : -1)
     return false // a projectile hits once
   })
 }
@@ -141,14 +147,9 @@ const resolveHits = (fs: [Fighter, Fighter], inputs: [Input, Input]) => {
   for (const a of [0, 1] as const) {
     const dmg = hits[a]!
     if (!dmg) continue
-    const atk = fs[a], t = fs[1 - a as 0 | 1]
-    const blocked = blocks[1 - a]!
+    const atk = fs[a], t = fs[a ? 0 : 1]
     atk.attackHit = true
-    t.hp = Math.max(0, t.hp - (blocked ? dmg >> 2 : dmg))
-    t.stun = blocked ? BLOCKSTUN : HITSTUN
-    t.blocked = blocked
-    t.attack = 0; t.attackFrame = 0; t.attackHit = false; t.crouch = false
-    t.x += (t.x >= atk.x ? 1 : -1) * (blocked ? BLOCK_KNOCK : KNOCK)
+    applyHit(t, dmg, blocks[a ? 0 : 1]!, t.x >= atk.x ? 1 : -1)
   }
 }
 

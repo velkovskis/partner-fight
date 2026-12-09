@@ -52,6 +52,13 @@ class SkinsTest(unittest.TestCase):
         self.assertEqual(out[25, 24][:3], skins.hexc("f2f2fa"))
         self.assertEqual(out[26, 85][:3], skins.BOOT[skins.hexc("414243")])
 
+    def test_crop_top_stays_crop_top_when_the_fighter_lies_down(self):
+        def paint(px):
+            rect(px, 10, 80, 50, 92, JACKET_C)  # a body lying at the bottom of the cell, wider than tall
+            rect(px, 20, 85, 26, 90, skins.INK)  # crop top, within the boot zone of the bottom edge
+        out = skins.recolour_noche(frame(paint)).load()
+        self.assertEqual(out[22, 87][:3], skins.hexc("f2f2fa"))
+
 
 if __name__ == "__main__":
     unittest.main()
