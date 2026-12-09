@@ -8,8 +8,14 @@ const peerOptions = () => ({
   port: Number(env.VITE_PEER_PORT || (env.VITE_PEER_HOST ? (env.VITE_PEER_SECURE === 'false' ? 80 : 443) : 9000)),
   path: env.VITE_PEER_PATH || '/peerjs',
   secure: env.VITE_PEER_HOST ? env.VITE_PEER_SECURE !== 'false' : false,
-  config: { iceServers: env.VITE_ICE_SERVERS ? JSON.parse(env.VITE_ICE_SERVERS) : [{ urls: 'stun:stun.l.google.com:19302' }] },
 })
+
+// Static VITE_ICE_SERVERS, else time-limited TURN credentials from VITE_ICE_URL, else public STUN.
+const iceServers = async (): Promise<RTCIceServer[]> => {
+  if (env.VITE_ICE_SERVERS) return JSON.parse(env.VITE_ICE_SERVERS)
+  if (env.VITE_ICE_URL) try { return await (await fetch(env.VITE_ICE_URL)).json() } catch { /* STUN only; a direct connection may still work */ }
+  return [{ urls: 'stun:stun.l.google.com:19302' }]
+}
 
 const PINGS = 5, HEARTBEAT_MS = 1000, DEAD_MS = 5000
 
@@ -23,11 +29,11 @@ export type Session = {
 
 /** Opener (no room in URL) hosts and plays on the left; opening the share link joins on the right. */
 export const openSession = (room: string | null, onDesync: (tick: number) => void): Session => {
-  const peer = new Peer(peerOptions())
+  let peer: Peer | undefined, closed = false
   let lockstep: Lockstep | undefined
   let lost = false, lastRx = performance.now(), timer: ReturnType<typeof setInterval> | undefined
   const session: Session = {
-    close: () => { clearInterval(timer); peer.destroy() },
+    close: () => { closed = true; clearInterval(timer); peer?.destroy() },
   }
   const lose = () => { if (lost) return; lost = true; session.close(); session.onLost?.() }
   const attach = (conn: DataConnection, side: 0 | 1) => {
@@ -59,14 +65,18 @@ export const openSession = (room: string | null, onDesync: (tick: number) => voi
     conn.on('close', lose)
     conn.on('error', lose)
   }
-  peer.on('error', lose)
-  peer.on('disconnected', () => { if (!lockstep) lose() }) // after start the data channel carries on without signaling
-  peer.on('open', (id) => {
-    if (room) attach(peer.connect(room, { reliable: true }), 1)
-    else {
-      session.onShareLink?.(`${location.origin}${location.pathname}?room=${id}`)
-      peer.on('connection', (conn) => attach(conn, 0))
-    }
+  void iceServers().then((servers) => {
+    if (closed) return
+    const p = peer = new Peer({ ...peerOptions(), config: { iceServers: servers } })
+    p.on('error', lose)
+    p.on('disconnected', () => { if (!lockstep) lose() }) // after start the data channel carries on without signaling
+    p.on('open', (id) => {
+      if (room) attach(p.connect(room, { reliable: true }), 1)
+      else {
+        session.onShareLink?.(`${location.origin}${location.pathname}?room=${id}`)
+        p.on('connection', (conn) => attach(conn, 0))
+      }
+    })
   })
   return session
 }
