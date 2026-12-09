@@ -97,16 +97,25 @@ export const playEvents = (events: Fx[], now = performance.now()) => {
 export const shake = (now = performance.now()) => (now < shakeUntil ? ((now / 33) & 1 ? 3 : -3) : 0)
 
 // ---- World
-export const drawStage = (ctx: CanvasRenderingContext2D) => {
-  ctx.fillStyle = '#10151f'; ctx.fillRect(0, 0, W, H)
-  if (!ready(back) || !ready(floor)) return
-  const bw = back.naturalWidth * 2
-  for (let x = 0; x < W; x += bw) ctx.drawImage(back, x, 0, bw, back.naturalHeight * 2)
-  const fw = floor.naturalWidth * 2
-  for (let x = 0; x < W; x += fw) ctx.drawImage(floor, x, STAGE_FLOOR_Y, fw, floor.naturalHeight * 2)
-  ctx.fillStyle = 'rgba(8,10,18,.72)'; ctx.fillRect(0, 0, W, 82) // keeps the HUD readable over the skyline
-}
+// The Stage is tiled once into a 640×360 canvas and drawn as one image: tiles drawn separately at a
+// non-integer screen scale leave hairline gaps between them.
+let stage: HTMLCanvasElement | undefined
 const STAGE_FLOOR_Y = 150
+export const drawStage = (ctx: CanvasRenderingContext2D) => {
+  if (!stage && ready(back) && ready(floor)) {
+    stage = Object.assign(document.createElement('canvas'), { width: W, height: H })
+    const g = stage.getContext('2d')!
+    g.imageSmoothingEnabled = false
+    g.fillStyle = '#10151f'; g.fillRect(0, 0, W, H)
+    const bw = back.naturalWidth * 2
+    for (let x = 0; x < W; x += bw) g.drawImage(back, x, 0, bw, back.naturalHeight * 2)
+    const fw = floor.naturalWidth * 2
+    for (let x = 0; x < W; x += fw) g.drawImage(floor, x, STAGE_FLOOR_Y, fw, floor.naturalHeight * 2)
+    g.fillStyle = 'rgba(8,10,18,.72)'; g.fillRect(0, 0, W, 82) // keeps the HUD readable over the skyline
+  }
+  if (stage) ctx.drawImage(stage, 0, 0)
+  else { ctx.fillStyle = '#10151f'; ctx.fillRect(0, 0, W, H) }
+}
 
 export const drawProjectiles = (ctx: CanvasRenderingContext2D, m: Match) => {
   const frame = Math.floor(m.tick / 5) % 8, size = FX_CELL * FX_SCALE // 8 frames at 12 fps
