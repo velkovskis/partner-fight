@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match } from './sim'
+import { COOLDOWN_FRAMES, PROJECTILE_DAMAGE, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match } from './sim'
 
 const run = (s: Match, n: number, i1 = 0, i2 = 0) => {
   for (let k = 0; k < n; k++) s = step(s, i1, i2)
@@ -113,5 +113,36 @@ describe('Match structure', () => {
     const after = run(s, 30, PUNCH, PUNCH)
     expect(after.wins).toEqual([0, 0])
     expect(after.phase).toBe('roundOver')
+  })
+})
+
+describe('special move', () => {
+  const withSpecialRange = () => { const s = duel(); s.fighters[1].x = 400; return s }
+  const SPECIAL_ = 64
+  it("can't fire during Cooldown, can again after it", () => {
+    let s = step(createMatch(), SPECIAL_, 0)
+    expect(s.projectiles).toHaveLength(1)
+    s.projectiles = []
+    s = step(s, SPECIAL_, 0)
+    expect(s.projectiles).toHaveLength(0)
+    s = run(s, COOLDOWN_FRAMES - 2, 0, 0)
+    s.projectiles = []
+    expect(step(s, SPECIAL_, 0).projectiles).toHaveLength(1)
+  })
+  it('hit applies damage once and removes the projectile', () => {
+    const s = run(withSpecialRange(), 20, SPECIAL_, 0)
+    expect(s.projectiles).toHaveLength(0)
+    expect(s.fighters[1].hp).toBe(100 - PROJECTILE_DAMAGE)
+  })
+  it('blocked projectile does reduced damage', () => {
+    const s = run(withSpecialRange(), 20, SPECIAL_, RIGHT) // P2 faces left; holding right is away
+    expect(s.fighters[1].hp).toBe(100 - (PROJECTILE_DAMAGE >> 2))
+  })
+  it('disappears off-screen', () => {
+    const s = createMatch()
+    s.fighters[0].x = 40; s.fighters[1].x = 600
+    s.fighters[1].y = 200; s.fighters[1].vy = 0 // out of the way
+    const after = run(step(s, SPECIAL_, 0), 120)
+    expect(after.projectiles).toHaveLength(0)
   })
 })
