@@ -1,7 +1,7 @@
 // Deterministic fight simulation (ADR 0001): integers only, fixed 60 Hz tick, no clock, no randomness.
 // Coordinates: x is world pixels, y is height above the ground (up is positive).
 
-// Input bitmask, one per Player per tick. SPECIAL is reserved for the Special Move.
+// Input bitmask, one per Player per tick. SPECIAL fires the Special Move.
 export const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, PUNCH = 16, KICK = 32, SPECIAL = 64
 export type Input = number
 
@@ -13,6 +13,8 @@ export const STAND_H = 80
 export const CROUCH_H = 50
 const WALK = 3, JUMP_V = 14, GRAVITY = 1
 const HITSTUN = 18, BLOCKSTUN = 10, KNOCK = 6, BLOCK_KNOCK = 4
+// Special Move: a projectile (placeholder square) gated by a per-Fighter Cooldown.
+export const COOLDOWN_FRAMES = 180, PROJECTILE_SPEED = 6, PROJECTILE_SIZE = 16, PROJECTILE_Y = 30, PROJECTILE_DAMAGE = 10
 const ROUND_END_FRAMES = 120
 const MATCH_END_FRAMES = 60 // rematch can't be accepted before the end screen has shown
 
@@ -34,7 +36,9 @@ export type Fighter = {
   attackHit: boolean // the current attack has already connected
   stun: number // frames of hit/block stun left
   blocked: boolean // current stun came from a Block
+  cooldown: number // frames until the Special Move can fire again
 }
+export type Projectile = { x: number; y: number; vx: number; owner: 0 | 1 }
 export type Match = {
   tick: number
   round: number
@@ -43,16 +47,17 @@ export type Match = {
   timer: number // frames spent in the current non-fight phase
   rematch: [boolean, boolean]
   fighters: [Fighter, Fighter]
+  projectiles: Projectile[]
 }
 
 const newFighter = (x: number, facing: 1 | -1): Fighter => ({
   x, y: 0, vx: 0, vy: 0, hp: MAX_HP, facing, crouch: false,
-  attack: 0, attackFrame: 0, attackHit: false, stun: 0, blocked: false,
+  attack: 0, attackFrame: 0, attackHit: false, stun: 0, blocked: false, cooldown: 0,
 })
 const newFighters = (): [Fighter, Fighter] => [newFighter(160, 1), newFighter(480, -1)]
 
 export const createMatch = (): Match => ({
-  tick: 0, round: 1, wins: [0, 0], phase: 'fight', timer: 0, rematch: [false, false], fighters: newFighters(),
+  tick: 0, round: 1, wins: [0, 0], phase: 'fight', timer: 0, rematch: [false, false], fighters: newFighters(), projectiles: [],
 })
 
 const airborne = (f: Fighter) => f.y > 0 || f.vy > 0
@@ -69,6 +74,7 @@ export const hitbox = (f: Fighter): Rect | null => {
   const a0 = f.x + f.facing * a.box.dx, a1 = a0 + f.facing * a.box.w
   return { x0: Math.min(a0, a1), x1: Math.max(a0, a1), y0: f.y + a.box.y, y1: f.y + a.box.y + a.box.h }
 }
+export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - PROJECTILE_SIZE / 2, x1: p.x + PROJECTILE_SIZE / 2, y0: p.y, y1: p.y + PROJECTILE_SIZE })
 const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 
 const holdingAway = (f: Fighter, i: Input) => f.facing * ((i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)) < 0
@@ -95,6 +101,31 @@ const control = (f: Fighter, i: Input) => {
     f.vy -= GRAVITY
     if (f.y <= 0) { f.y = 0; f.vy = 0; f.vx = 0 }
   }
+}
+
+/** Fire the Special Move if the Fighter is idle on the ground and off Cooldown. */
+const fireSpecial = (s: Match, n: 0 | 1, i: Input) => {
+  const f = s.fighters[n]
+  if (!(i & SPECIAL) || f.cooldown > 0 || f.attack || f.stun > 0 || airborne(f)) return
+  f.cooldown = COOLDOWN_FRAMES
+  s.projectiles.push({ x: f.x + f.facing * (BODY_HALF_W + PROJECTILE_SIZE / 2), y: PROJECTILE_Y, vx: f.facing * PROJECTILE_SPEED, owner: n })
+}
+
+const moveProjectiles = (s: Match, inputs: [Input, Input]) => {
+  const fs = s.fighters
+  s.projectiles = s.projectiles.filter((p) => {
+    p.x += p.vx
+    if (p.x < 0 || p.x > STAGE_W) return false
+    const o = (1 - p.owner) as 0 | 1, t = fs[o]
+    if (!overlap(projectileBox(p), hurtbox(t))) return true
+    const blocked = canBlock(t, inputs[o])
+    t.hp = Math.max(0, t.hp - (blocked ? PROJECTILE_DAMAGE >> 2 : PROJECTILE_DAMAGE))
+    t.stun = blocked ? BLOCKSTUN : HITSTUN
+    t.blocked = blocked
+    t.attack = 0; t.attackFrame = 0; t.attackHit = false; t.crouch = false
+    t.x += (p.vx > 0 ? 1 : -1) * (blocked ? BLOCK_KNOCK : KNOCK)
+    return false // a projectile hits once
+  })
 }
 
 const resolveHits = (fs: [Fighter, Fighter], inputs: [Input, Input]) => {
@@ -151,12 +182,18 @@ export const step = (prev: Match, p1: Input, p2: Input): Match => {
   faceEachOther(fs)
   control(fs[0], inputs[0])
   control(fs[1], inputs[1])
-  if (fighting) resolveHits(fs, inputs)
+  if (fighting) {
+    fireSpecial(s, 0, inputs[0])
+    fireSpecial(s, 1, inputs[1])
+    for (const f of fs) if (f.cooldown > 0) f.cooldown--
+    moveProjectiles(s, inputs)
+    resolveHits(fs, inputs)
+  }
   separate(fs)
 
   if (!fighting) {
     if (++s.timer >= ROUND_END_FRAMES) {
-      s.phase = 'fight'; s.timer = 0; s.round++; s.fighters = newFighters()
+      s.phase = 'fight'; s.timer = 0; s.round++; s.fighters = newFighters(); s.projectiles = []
     }
   } else if (fs[0].hp === 0 || fs[1].hp === 0) {
     // Double KO: nobody scores and the Round is replayed (Rounds end only by KO, never by time).
