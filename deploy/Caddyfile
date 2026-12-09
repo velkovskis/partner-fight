@@ -1,0 +1,6 @@
+# fight.tactiq.win: Caddy gets and renews the certificate itself (ports 80 and 443).
+fight.tactiq.win {
+	encode zstd gzip
+	root * /srv
+	file_server
+}
