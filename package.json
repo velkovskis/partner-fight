@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "skins": "python3 tools/skins.py",
+    "predev": "npm run skins",
     "dev": "vite",
+    "prebuild": "npm run skins",
     "build": "vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
