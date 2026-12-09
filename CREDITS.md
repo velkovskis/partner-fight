@@ -37,3 +37,7 @@ No frame of either body is AI-generated; the only edits are colour swaps and Noc
 | `block.wav` (`impact.2.ogg`) by **StarNinjas** | Block | https://opengameart.org/content/10-impactshield-blocks | CC0 |
 | `special.wav` (`105016__julien-matthey__jm-fx-fireball-01`) by **Julien Matthey** (submitted by diligentcircle) | Special Move throw | https://opengameart.org/content/fireball-1 | CC0 |
 | `ko.wav` (`die1.ogg`) by **TinyWorlds** | KO | https://opengameart.org/content/5-hit-sounds-dying | CC0 |
+
+## Portraits
+
+`assets/portraits/{stefan,noche}.png`: AI-generated pixel-art Portraits of the two Players, made for this game (ADR 0003), cropped and downscaled to 64×64 with a 32-colour palette. Not derived from the Pozac packs; the source photos are not in the repo.
