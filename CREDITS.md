@@ -40,4 +40,4 @@ No frame of either body is AI-generated; the only edits are colour swaps and Noc
 
 ## Portraits
 
-`assets/portraits/{stefan,noche}.png`: AI-generated pixel-art Portraits of the two Players, made for this game (ADR 0003), cropped and downscaled to 64×64 with a 32-colour palette. Not derived from the Pozac packs; the source photos are not in the repo.
+`assets/portraits/{stefan,noche}.png`: AI-generated pixel-art Portraits of the two Players, made for this game (ADR 0003), cropped and downscaled to 256×256. Not derived from the Pozac packs; the source photos are not in the repo.

@@ -142,8 +142,12 @@ export const drawEffects = (ctx: CanvasRenderingContext2D, now = performance.now
 export const drawPortrait = (ctx: CanvasRenderingContext2D, n: Side, x: number, y: number, size: number) => {
   const p = portraits[n]
   ctx.fillStyle = '#1a1f2e'; ctx.fillRect(x, y, size, size)
-  if (p && ready(p)) ctx.drawImage(p, x, y, size, size)
-  else {
+  if (p && ready(p)) {
+    // Portraits are stored larger than they are drawn: smooth the downscale, unlike the pixel-art sprites.
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(p, x, y, size, size)
+    ctx.imageSmoothingEnabled = false
+  } else {
     ctx.save(); ctx.fillStyle = FIGHTER_COLOURS[n]; ctx.globalAlpha *= 0.35
     ctx.beginPath(); ctx.arc(x + size / 2, y + size * 0.4, size * 0.22, 0, 7); ctx.fill()
     ctx.fillRect(x + size * 0.2, y + size * 0.7, size * 0.6, size * 0.3)
