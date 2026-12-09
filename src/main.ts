@@ -1,9 +1,11 @@
+import { TICK_MS, type Lockstep } from './net/lockstep'
+import { openSession } from './net/session'
 import stefanUrl from '../assets/generated/stefan.png'
 import nocheUrl from '../assets/generated/noche.png'
 import { CELL, SCALE, SKINS, pose } from './skins'
 import { BODY_HALF_W, COOLDOWN_FRAMES, projectileBox, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, ROUNDS_TO_WIN, MAX_HP, STAGE_W, createMatch, hitbox, hurtHeight, step, type Fighter, type Input } from './sim/sim'
 
-// Dev mode: both Players on one keyboard.
+// `?local`: both Players on one keyboard. Online: each device reads only its own keyboard (either key set).
 const KEYS: Record<string, [0 | 1, Input]> = {
   KeyA: [0, LEFT], KeyD: [0, RIGHT], KeyW: [0, UP], KeyS: [0, DOWN], KeyF: [0, PUNCH], KeyG: [0, KICK], KeyH: [0, SPECIAL],
   ArrowLeft: [1, LEFT], ArrowRight: [1, RIGHT], ArrowUp: [1, UP], ArrowDown: [1, DOWN], KeyK: [1, PUNCH], KeyL: [1, KICK], Semicolon: [1, SPECIAL],
@@ -69,11 +71,38 @@ const draw = () => {
 }
 
 // Wall-clock only drives how many fixed 60 Hz ticks to run; it never enters the sim.
+const params = new URLSearchParams(location.search)
+const local = params.has('local')
+let notice = '' // online status screen; empty while a Match is running
+let lockstep: Lockstep | undefined
+let shareLink = ''
+
+const startOnline = () => {
+  notice = 'Connecting…'; lockstep = undefined
+  const s = openSession(params.get('room'), (tick) => console.error('desync at tick', tick))
+  s.onShareLink = (url) => { console.log('share link', url); shareLink = url; notice = 'Share this link with your partner:' }
+  s.onStart = (l, side) => { lockstep = l; notice = ''; console.log(`Match start: side ${side}, Input Delay ${l.delay} frames`) }
+  // Hidden tabs get no rAF: advance on message arrival (paced by the visible peer) so it never stalls.
+  s.onRx = () => { if (document.hidden) while (lockstep?.advance(() => held[0] | held[1])) state = lockstep.match }
+  s.onLost = () => { lockstep = undefined; state = createMatch(); notice = 'Connection lost'; params.delete('room'); shareLink = ''; setTimeout(startOnline, 2000) }
+}
+if (!local) startOnline()
+
+const drawNotice = () => {
+  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(0, 0, W, 360)
+  centred(notice, 140, 24)
+  if (shareLink) { centred(shareLink, 180, 14) }
+}
+
 let last = performance.now(), acc = 0
 const frame = (now: number) => {
   acc = Math.min(acc + now - last, 250); last = now
-  for (; acc >= 1000 / 60; acc -= 1000 / 60) state = step(state, held[0], held[1])
+  for (; acc >= TICK_MS; acc -= TICK_MS) {
+    if (local) state = step(state, held[0], held[1])
+    else if (lockstep) { if (!lockstep.advance(() => held[0] | held[1])) break; state = lockstep.match }
+  }
   draw()
+  if (!local && notice) drawNotice()
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
