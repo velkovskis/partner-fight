@@ -145,4 +145,9 @@ describe('special move', () => {
     const after = run(step(s, SPECIAL_, 0), 120)
     expect(after.projectiles).toHaveLength(0)
   })
+  it('only hits what it reaches', () => {
+    const s = createMatch()
+    s.fighters[0].x = 300; s.fighters[1].x = 500
+    expect(run(s, 3, 0, SPECIAL_).fighters[0].hp).toBe(100) // still 150px away
+  })
 })

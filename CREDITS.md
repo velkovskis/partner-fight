@@ -17,7 +17,9 @@ No frame of either body is AI-generated; the only edits are colour swaps and Noc
 
 | Asset | Used for | Source | Licence |
 | --- | --- | --- | --- |
-| **DevWizard**, "Pixel Art Spells": `Bolt Of Purity.png` (`assets/fx/orb.png`), `Black And White Sparks.png` (`assets/fx/sparks.png`) | The Special Move orb and the hit/Block impact spark, tinted per Fighter at runtime | https://opengameart.org/content/pixel-art-spells | CC0 |
+| **SpritePilot**, Magic & Projectiles pack: `fireball-32px_strip8.png` (`assets/fx/fireball.png`), `ice-shard-32px_strip8.png` (`assets/fx/ice-shard.png`) | Stefan's and Noche's Special Move projectiles | https://spritepilot.com/free-game-assets/magic | CC0 |
+| **SpritePilot**, Combat Effects pack: `muzzle-flash-32px_strip5.png` (`assets/fx/cast-flash.png`), `critical-hit-32px_strip8.png` (`assets/fx/special-hit.png`) | Special Move cast flash and impact (red/blue swapped at runtime for Noche) | https://spritepilot.com/free-game-assets/combat | CC0 |
+| **DevWizard**, "Pixel Art Spells": `Black And White Sparks.png` (`assets/fx/sparks.png`) | Punch/kick hit and Block impact spark, tinted at runtime | https://opengameart.org/content/pixel-art-spells | CC0 |
 
 ## Stage (CC0)
 

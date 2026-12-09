@@ -2,25 +2,33 @@
 // Everything here only reads sim state (or events derived from it by `observe`); it never feeds back into the sim.
 import backUrl from '../assets/stage/back.png'
 import floorUrl from '../assets/stage/floor.png'
-import orbUrl from '../assets/fx/orb.png'
 import sparksUrl from '../assets/fx/sparks.png'
+import fireballUrl from '../assets/fx/fireball.png'
+import iceShardUrl from '../assets/fx/ice-shard.png'
+import castUrl from '../assets/fx/cast-flash.png'
+import burstUrl from '../assets/fx/special-hit.png'
 import punchSfx from '../assets/sfx/punch.mp3'
 import kickSfx from '../assets/sfx/kick.mp3'
 import blockSfx from '../assets/sfx/block.wav'
 import specialSfx from '../assets/sfx/special.wav'
 import koSfx from '../assets/sfx/ko.wav'
-import { COOLDOWN_FRAMES, MAX_HP, MATCH_END_FRAMES, PROJECTILE_SIZE, ROUNDS_TO_WIN, STAGE_W, projectileBox, type Match, type Side } from './sim/sim'
+import { COOLDOWN_FRAMES, MAX_HP, MATCH_END_FRAMES, ROUNDS_TO_WIN, STAGE_W, projectileBox, type Match, type Side } from './sim/sim'
 import type { Fx } from './events'
 
 export const W = 640, H = 360, GROUND = 320
 export const NAMES = ['Stefan', 'Noche'] as const
-// Special Move colours: magenta and cyan stand out from Stefan's blonde/blue jeans and Noche's orange jacket/green skirt, and from each other.
+// Fighter colours (Portrait frames): magenta and cyan stand out from Stefan's blonde/blue jeans and Noche's orange jacket/green skirt.
 export const FIGHTER_COLOURS = ['#ff3ec8', '#2de2e6'] as const
 const BLOCK_SPARK = '#9ad8ff', HIT_SPARK = '#ffe14d'
 
 export const load = (src: string) => Object.assign(new Image(), { src })
 const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0
-const back = load(backUrl), floor = load(floorUrl), orb = load(orbUrl), sparks = load(sparksUrl)
+const back = load(backUrl), floor = load(floorUrl), sparks = load(sparksUrl)
+// Special Move art (SpritePilot, CC0): 32px strips facing right. Stefan throws fire, Noche ice.
+const SPECIAL_ART = [load(fireballUrl), load(iceShardUrl)] as const
+const cast = load(castUrl), burst = load(burstUrl)
+const FX_CELL = 32, FX_SCALE = 2 // same pixel size as the Fighters
+const HEAD = 7 // source px from frame centre to the projectile's head, which sits on the hitbox
 
 // Portraits are dropped into assets/portraits/{stefan,noche}.png (#10); until then a placeholder is drawn.
 const portraitFiles = import.meta.glob<string>('../assets/portraits/*.png', { eager: true, query: '?url', import: 'default' })
@@ -41,23 +49,52 @@ const tinted = (sheet: HTMLImageElement, colour: string) => {
   }
   return c
 }
+/** A fire-coloured sheet with red and blue swapped, so Noche's cast flash and impact match her ice. */
+const iced = (sheet: HTMLImageElement) => {
+  const key = sheet.src + ':ice'
+  let c = tints.get(key)
+  if (!c) {
+    c = Object.assign(document.createElement('canvas'), { width: sheet.naturalWidth, height: sheet.naturalHeight })
+    const g = c.getContext('2d')!
+    g.drawImage(sheet, 0, 0)
+    const img = g.getImageData(0, 0, c.width, c.height), d = img.data
+    for (let i = 0; i < d.length; i += 4) { const r = d[i]!; d[i] = d[i + 2]!; d[i + 2] = r }
+    g.putImageData(img, 0, 0)
+    tints.set(key, c)
+  }
+  return c
+}
 
 // ---- Sound: triggered by observed state changes, never from inside the sim.
 const sfx = Object.fromEntries(Object.entries({ punch: punchSfx, kick: kickSfx, block: blockSfx, special: specialSfx, ko: koSfx }).map(([k, u]) => [k, Object.assign(new Audio(u), { preload: 'auto' })]))
 const play = (k: string, volume = 0.6) => { const a = sfx[k]!.cloneNode() as HTMLAudioElement; a.volume = volume; a.play().catch(() => {}) } // blocked until the first key press; fine
 
-const SPARK_MS = 360
-const activeSparks: { x: number; y: number; at: number; colour: string }[] = []
+// One-shot animations (impact sparks, cast flashes, Special Move hits), timed by wall clock: presentation only.
+type Effect = { art: () => CanvasImageSource | undefined; cell: number; frames: number; ms: number; scale: number; x: number; y: number; dir: 1 | -1; at: number }
+const effects: Effect[] = []
+const fighterArt = (sheet: HTMLImageElement, n: Side) => () => (ready(sheet) ? (n ? iced(sheet) : sheet) : undefined)
+const spark = (x: number, y: number, colour: string, at: number) =>
+  effects.push({ art: () => (ready(sparks) ? tinted(sparks, colour) : undefined), cell: 16, frames: 6, ms: 360, scale: 6, x, y, dir: 1, at })
+let shakeUntil = 0
 
-/** Play the sound and spawn the impact spark for each event. */
+/** Play the sound and spawn the effect for each event. */
 export const playEvents = (events: Fx[], now = performance.now()) => {
   for (const e of events) {
-    if (e.kind === 'special') play('special', 0.4)
-    else if (e.kind === 'ko') play('ko')
-    else if (e.kind === 'block') { play('block'); activeSparks.push({ x: e.x, y: e.y, at: now, colour: BLOCK_SPARK }) }
-    else { play(e.source === 'punch' ? 'punch' : 'kick'); activeSparks.push({ x: e.x, y: e.y, at: now, colour: HIT_SPARK }) }
+    if (e.kind === 'special') {
+      play('special', 0.4)
+      const dir = e.dir ?? 1 // the flash starts at the left of its frame: put that on the hand
+      effects.push({ art: fighterArt(cast, e.fighter), cell: FX_CELL, frames: 5, ms: 250, scale: FX_SCALE, x: e.x + dir * (FX_CELL / 2 - 3) * FX_SCALE, y: e.y, dir, at: now })
+    } else if (e.kind === 'ko') play('ko')
+    else if (e.kind === 'block') { play('block'); spark(e.x, e.y, BLOCK_SPARK, now) }
+    else if (e.source === 'special') {
+      play('kick'); shakeUntil = now + 200
+      effects.push({ art: fighterArt(burst, e.fighter ? 0 : 1), cell: FX_CELL, frames: 8, ms: 530, scale: FX_SCALE, x: e.x, y: e.y, dir: 1, at: now })
+    } else { play(e.source === 'punch' ? 'punch' : 'kick'); spark(e.x, e.y, HIT_SPARK, now) }
   }
 }
+
+/** Screen shake offset after a Special Move lands (draw the world translated by it). */
+export const shake = (now = performance.now()) => (now < shakeUntil ? ((now / 33) & 1 ? 3 : -3) : 0)
 
 // ---- World
 export const drawStage = (ctx: CanvasRenderingContext2D) => {
@@ -72,19 +109,31 @@ export const drawStage = (ctx: CanvasRenderingContext2D) => {
 const STAGE_FLOOR_Y = 150
 
 export const drawProjectiles = (ctx: CanvasRenderingContext2D, m: Match) => {
-  if (!ready(orb)) return
-  const frame = (m.tick >> 2) % 6, size = PROJECTILE_SIZE * 2
+  const frame = Math.floor(m.tick / 5) % 8, size = FX_CELL * FX_SCALE // 8 frames at 12 fps
   for (const p of m.projectiles) {
+    const art = SPECIAL_ART[p.owner]
+    if (!ready(art)) continue
     const b = projectileBox(p)
-    ctx.drawImage(tinted(orb, FIGHTER_COLOURS[p.owner]), frame * 16, 0, 16, 16, (b.x0 + b.x1) / 2 - size / 2, GROUND - (b.y0 + b.y1) / 2 - size / 2, size, size)
+    ctx.save()
+    ctx.translate((b.x0 + b.x1) / 2, GROUND - (b.y0 + b.y1) / 2)
+    ctx.scale(p.vx < 0 ? -1 : 1, 1)
+    ctx.drawImage(art, frame * FX_CELL, 0, FX_CELL, FX_CELL, -size / 2 - HEAD * FX_SCALE, -size / 2, size, size)
+    ctx.restore()
   }
 }
 
-export const drawSparks = (ctx: CanvasRenderingContext2D, now = performance.now()) => {
-  for (let i = activeSparks.length - 1; i >= 0; i--) {
-    const s = activeSparks[i]!, f = Math.floor(((now - s.at) / SPARK_MS) * 6)
-    if (f >= 6) { activeSparks.splice(i, 1); continue }
-    if (ready(sparks)) ctx.drawImage(tinted(sparks, s.colour), f * 16, 0, 16, 16, s.x - 48, GROUND - s.y - 48, 96, 96)
+export const drawEffects = (ctx: CanvasRenderingContext2D, now = performance.now()) => {
+  for (let i = effects.length - 1; i >= 0; i--) {
+    const e = effects[i]!, f = Math.floor(((now - e.at) / e.ms) * e.frames)
+    if (f >= e.frames) { effects.splice(i, 1); continue }
+    const art = e.art()
+    if (!art) continue
+    const size = e.cell * e.scale
+    ctx.save()
+    ctx.translate(e.x, GROUND - e.y)
+    ctx.scale(e.dir, 1)
+    ctx.drawImage(art, f * e.cell, 0, e.cell, e.cell, -size / 2, -size / 2, size, size)
+    ctx.restore()
   }
 }
 

@@ -79,7 +79,7 @@ export const hitbox = (f: Fighter): Rect | null => {
   const a0 = f.x + f.facing * a.box.dx, a1 = a0 + f.facing * a.box.w
   return { x0: Math.min(a0, a1), x1: Math.max(a0, a1), y0: f.y + a.box.y, y1: f.y + a.box.y + a.box.h }
 }
-export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - PROJECTILE_SIZE >> 1, x1: p.x + (PROJECTILE_SIZE >> 1), y0: p.y, y1: p.y + PROJECTILE_SIZE })
+export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - (PROJECTILE_SIZE >> 1), x1: p.x + (PROJECTILE_SIZE >> 1), y0: p.y, y1: p.y + PROJECTILE_SIZE })
 const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 
 const holdingAway = (f: Fighter, i: Input) => f.facing * ((i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)) < 0

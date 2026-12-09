@@ -3,7 +3,7 @@ import { openConnection } from './net/connection'
 import stefanUrl from '../assets/generated/stefan.png'
 import nocheUrl from '../assets/generated/noche.png'
 import { CELL, SCALE, SKINS, pose } from './skins'
-import { GROUND, W, H, VS_MS, drawHud, drawProjectiles, drawSparks, drawStage, drawVs, load, playEvents, text } from './presentation'
+import { GROUND, W, H, VS_MS, drawEffects, drawHud, drawProjectiles, drawStage, drawVs, load, playEvents, shake, text } from './presentation'
 import { observe } from './events'
 import { BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, hurtHeight, step, type Fighter, type Input, type Match, type Side } from './sim/sim'
 
@@ -40,11 +40,15 @@ const drawFighter = (f: Fighter, n: Side, inputs: readonly Input[]) => {
   if (hb) box(hb.x0, hb.y0, hb.y1, hb.x1 - hb.x0, 'rgba(255,60,60,.5)')
 }
 const draw = () => {
+  const s = shake()
+  ctx.save()
+  ctx.translate(s, -s)
   drawStage(ctx)
   const inputs = local ? held : lockstep?.inputs ?? [0, 0] // each Player's own input, for the walk and Block poses
   state.fighters.forEach((f, n) => drawFighter(f, n as Side, inputs))
   drawProjectiles(ctx, state)
-  drawSparks(ctx)
+  drawEffects(ctx)
+  ctx.restore()
   drawHud(ctx, state)
 }
 
