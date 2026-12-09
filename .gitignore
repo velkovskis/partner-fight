@@ -4,5 +4,7 @@ assets/generated/
 # Real photos of the Players never go in git
 faces/photos/
 faces/raw/
+node_modules/
+dist/
 # Pozac-derived style reference (faces/style-ref)
 faces/style/

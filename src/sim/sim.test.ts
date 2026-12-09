@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest'
+import { DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match } from './sim'
+
+const run = (s: Match, n: number, i1 = 0, i2 = 0) => {
+  for (let k = 0; k < n; k++) s = step(s, i1, i2)
+  return s
+}
+// P1 (left, faces right) and P2 (right, faces left) standing within punch range.
+const duel = () => {
+  const s = createMatch()
+  s.fighters[0].x = 300
+  s.fighters[1].x = 340
+  return s
+}
+const hpLost = (s: Match, i1: number, i2: number) => {
+  const after = run(s, 30, i1, i2)
+  return 100 - after.fighters[1].hp
+}
+// P1 knocks out P2 and the Round-over pause runs out.
+const koP2 = (s: Match) => {
+  s.fighters[1].hp = 1
+  s.fighters[1].x = s.fighters[0].x + 40
+  s = run(s, 30, PUNCH, 0)
+  return s
+}
+
+describe('determinism', () => {
+  it('same inputs from same state give the same hash, and step leaves its input untouched', () => {
+    let seed = 12345
+    const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 24
+    const inputs = Array.from({ length: 900 }, () => [rnd() & 0x3f, rnd() & 0x3f] as const)
+    const play = () => inputs.reduce((s, [a, b]) => step(s, a, b), createMatch())
+    const start = createMatch()
+    const before = hashState(start)
+    step(start, PUNCH, KICK)
+    expect(hashState(start)).toBe(before)
+    expect(hashState(play())).toBe(hashState(play()))
+    expect(hashState(run(createMatch(), 5, RIGHT, 0))).not.toBe(hashState(run(createMatch(), 5, LEFT, 0)))
+  })
+})
+
+describe('movement', () => {
+  it('walks, jumps and lands, and fighters keep facing each other', () => {
+    let s = run(createMatch(), 10, RIGHT, 0)
+    expect(s.fighters[0].x).toBeGreaterThan(createMatch().fighters[0].x)
+    s = run(s, 1, UP, 0)
+    expect(s.fighters[0].y).toBeGreaterThan(0)
+    s = run(s, 60, 0, 0)
+    expect(s.fighters[0].y).toBe(0)
+    expect(s.fighters[0].facing).toBe(1)
+    expect(s.fighters[1].facing).toBe(-1)
+  })
+})
+
+describe('combat', () => {
+  it('a punch hurts a standing fighter', () => {
+    expect(hpLost(duel(), PUNCH, 0)).toBeGreaterThan(0)
+  })
+
+  it('Block reduces damage', () => {
+    const open = hpLost(duel(), PUNCH, 0)
+    const blocked = hpLost(duel(), PUNCH, RIGHT) // P2 faces left; holding right is away
+    expect(blocked).toBeGreaterThan(0)
+    expect(blocked).toBeLessThan(open)
+  })
+
+  it('crouching dodges a high attack (punch) but not a kick', () => {
+    expect(hpLost(duel(), PUNCH, DOWN)).toBe(0)
+    expect(hpLost(duel(), KICK, DOWN)).toBeGreaterThan(0)
+  })
+
+  it('one attack lands once', () => {
+    const once = hpLost(duel(), PUNCH, 0)
+    expect(hpLost(duel(), PUNCH, 0)).toBe(once)
+    expect(once).toBeLessThan(20)
+  })
+})
+
+describe('Match structure', () => {
+  it('KO ends the Round and the next Round starts fresh', () => {
+    let s = koP2(duel())
+    expect(s.phase).toBe('roundOver')
+    expect(s.wins).toEqual([1, 0])
+    expect(s.fighters[1].hp).toBe(0)
+    s = run(s, 300)
+    expect(s.phase).toBe('fight')
+    expect(s.round).toBe(2)
+    expect(s.fighters[0].hp).toBe(100)
+    expect(s.fighters[1].hp).toBe(100)
+  })
+
+  it('a Round never times out', () => {
+    expect(run(createMatch(), 60 * 60 * 5).phase).toBe('fight')
+  })
+
+  it('two Round wins end the Match; both Players pressing punch start a rematch', () => {
+    let s = koP2(duel())
+    s = run(s, 300)
+    s = koP2(Object.assign(s, { fighters: duel().fighters }))
+    expect(s.phase).toBe('matchOver')
+    expect(s.wins).toEqual([2, 0])
+    expect(run(s, 200, PUNCH, 0).phase).toBe('matchOver')
+    s = run(s, 200, PUNCH, PUNCH)
+    expect(s.phase).toBe('fight')
+    expect(s.wins).toEqual([0, 0])
+    expect(s.round).toBe(1)
+  })
+
+  it('a double KO replays the Round without awarding a win', () => {
+    const s = duel()
+    s.fighters[0].hp = 1
+    s.fighters[1].hp = 1
+    const after = run(s, 30, PUNCH, PUNCH)
+    expect(after.wins).toEqual([0, 0])
+    expect(after.phase).toBe('roundOver')
+  })
+})

@@ -1,0 +1,184 @@
+// Deterministic fight simulation (ADR 0001): integers only, fixed 60 Hz tick, no clock, no randomness.
+// Coordinates: x is world pixels, y is height above the ground (up is positive).
+
+// Input bitmask, one per Player per tick. SPECIAL is reserved for the Special Move.
+export const LEFT = 1, RIGHT = 2, UP = 4, DOWN = 8, PUNCH = 16, KICK = 32, SPECIAL = 64
+export type Input = number
+
+export const STAGE_W = 640
+export const MAX_HP = 100
+export const ROUNDS_TO_WIN = 2
+export const BODY_HALF_W = 20
+export const STAND_H = 80
+export const CROUCH_H = 50
+const WALK = 3, JUMP_V = 14, GRAVITY = 1
+const HITSTUN = 18, BLOCKSTUN = 10, KNOCK = 6, BLOCK_KNOCK = 4
+const ROUND_END_FRAMES = 120
+const MATCH_END_FRAMES = 60 // rematch can't be accepted before the end screen has shown
+
+// The shared Moveset's attacks. Punch is high (above a crouching hurtbox), kick is low.
+// box: starts `dx` in front of the Fighter, `w` wide, `y` above the feet, `h` tall.
+export const ATTACKS = {
+  [PUNCH]: { startup: 5, active: 3, recovery: 8, damage: 8, box: { dx: 20, w: 40, y: 55, h: 15 } },
+  [KICK]: { startup: 8, active: 4, recovery: 14, damage: 12, box: { dx: 20, w: 55, y: 0, h: 25 } },
+} as const
+type AttackKey = keyof typeof ATTACKS
+
+export type Fighter = {
+  x: number; y: number; vx: number; vy: number
+  hp: number
+  facing: 1 | -1
+  crouch: boolean
+  attack: 0 | AttackKey // PUNCH, KICK or 0 for none
+  attackFrame: number
+  attackHit: boolean // the current attack has already connected
+  stun: number // frames of hit/block stun left
+  blocked: boolean // current stun came from a Block
+}
+export type Match = {
+  tick: number
+  round: number
+  wins: [number, number]
+  phase: 'fight' | 'roundOver' | 'matchOver'
+  timer: number // frames spent in the current non-fight phase
+  rematch: [boolean, boolean]
+  fighters: [Fighter, Fighter]
+}
+
+const newFighter = (x: number, facing: 1 | -1): Fighter => ({
+  x, y: 0, vx: 0, vy: 0, hp: MAX_HP, facing, crouch: false,
+  attack: 0, attackFrame: 0, attackHit: false, stun: 0, blocked: false,
+})
+const newFighters = (): [Fighter, Fighter] => [newFighter(160, 1), newFighter(480, -1)]
+
+export const createMatch = (): Match => ({
+  tick: 0, round: 1, wins: [0, 0], phase: 'fight', timer: 0, rematch: [false, false], fighters: newFighters(),
+})
+
+const airborne = (f: Fighter) => f.y > 0 || f.vy > 0
+export const hurtHeight = (f: Fighter) => (f.crouch ? CROUCH_H : STAND_H)
+
+type Rect = { x0: number; x1: number; y0: number; y1: number }
+const hurtbox = (f: Fighter): Rect => ({ x0: f.x - BODY_HALF_W, x1: f.x + BODY_HALF_W, y0: f.y, y1: f.y + hurtHeight(f) })
+
+/** The attack's hitbox while it is active, else null. */
+export const hitbox = (f: Fighter): Rect | null => {
+  if (!f.attack) return null
+  const a = ATTACKS[f.attack]
+  if (f.attackFrame < a.startup || f.attackFrame >= a.startup + a.active) return null
+  const a0 = f.x + f.facing * a.box.dx, a1 = a0 + f.facing * a.box.w
+  return { x0: Math.min(a0, a1), x1: Math.max(a0, a1), y0: f.y + a.box.y, y1: f.y + a.box.y + a.box.h }
+}
+const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
+
+const holdingAway = (f: Fighter, i: Input) => f.facing * ((i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)) < 0
+const canBlock = (f: Fighter, i: Input) => !airborne(f) && !f.attack && f.stun === 0 && holdingAway(f, i)
+
+const control = (f: Fighter, i: Input) => {
+  if (f.stun > 0) f.stun--
+  else if (f.attack) {
+    const a = ATTACKS[f.attack]
+    if (++f.attackFrame >= a.startup + a.active + a.recovery) { f.attack = 0; f.attackFrame = 0; f.attackHit = false }
+  } else if (!airborne(f)) {
+    f.crouch = (i & DOWN) !== 0
+    const dir = (i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0)
+    if (i & PUNCH) f.attack = PUNCH
+    else if (i & KICK) f.attack = KICK
+    if (f.attack && f.crouch) f.attack = 0 // attacks are standing only
+    if (f.attack) f.crouch = false
+    else if (i & UP) { f.vy = JUMP_V; f.vx = dir * WALK; f.crouch = false }
+    else if (!f.crouch) f.x += dir * WALK
+  }
+  if (airborne(f)) {
+    f.x += f.vx
+    f.y += f.vy
+    f.vy -= GRAVITY
+    if (f.y <= 0) { f.y = 0; f.vy = 0; f.vx = 0 }
+  }
+}
+
+const resolveHits = (fs: [Fighter, Fighter], inputs: [Input, Input]) => {
+  // Both attacks are judged against the pre-hit state so a trade is possible.
+  const hits = [0, 1].map((a) => {
+    const box = hitbox(fs[a]!)
+    return box !== null && !fs[a]!.attackHit && overlap(box, hurtbox(fs[1 - a]!)) ? ATTACKS[fs[a]!.attack as AttackKey].damage : 0
+  })
+  const blocks = [canBlock(fs[0], inputs[0]), canBlock(fs[1], inputs[1])]
+  for (const a of [0, 1] as const) {
+    const dmg = hits[a]!
+    if (!dmg) continue
+    const atk = fs[a], t = fs[1 - a as 0 | 1]
+    const blocked = blocks[1 - a]!
+    atk.attackHit = true
+    t.hp = Math.max(0, t.hp - (blocked ? dmg >> 2 : dmg))
+    t.stun = blocked ? BLOCKSTUN : HITSTUN
+    t.blocked = blocked
+    t.attack = 0; t.attackFrame = 0; t.attackHit = false; t.crouch = false
+    t.x += (t.x >= atk.x ? 1 : -1) * (blocked ? BLOCK_KNOCK : KNOCK)
+  }
+}
+
+const separate = (fs: [Fighter, Fighter]) => {
+  const [a, b] = fs
+  const gap = 2 * BODY_HALF_W - Math.abs(a.x - b.x)
+  if (gap > 0 && Math.abs(a.y - b.y) < STAND_H) {
+    const dir = a.x <= b.x ? -1 : 1
+    a.x += dir * (gap >> 1)
+    b.x -= dir * (gap - (gap >> 1))
+  }
+  for (const f of fs) f.x = Math.min(STAGE_W - BODY_HALF_W, Math.max(BODY_HALF_W, f.x))
+}
+
+const faceEachOther = (fs: [Fighter, Fighter]) => {
+  for (const f of fs) {
+    const o = fs[f === fs[0] ? 1 : 0]
+    if (!airborne(f) && !f.attack && f.stun === 0 && f.x !== o.x) f.facing = o.x > f.x ? 1 : -1
+  }
+}
+
+/** Advance one tick. Pure: returns a new state and leaves `prev` untouched. */
+export const step = (prev: Match, p1: Input, p2: Input): Match => {
+  const s = structuredClone(prev)
+  const fs = s.fighters
+  s.tick++
+  if (s.phase === 'matchOver') {
+    s.timer++
+    ;([p1, p2] as const).forEach((i, n) => { if (s.timer >= MATCH_END_FRAMES && i & PUNCH) s.rematch[n] = true })
+    return s.rematch[0] && s.rematch[1] ? createMatch() : s
+  }
+  const fighting = s.phase === 'fight'
+  const inputs: [Input, Input] = fighting ? [p1, p2] : [0, 0]
+  faceEachOther(fs)
+  control(fs[0], inputs[0])
+  control(fs[1], inputs[1])
+  if (fighting) resolveHits(fs, inputs)
+  separate(fs)
+
+  if (!fighting) {
+    if (++s.timer >= ROUND_END_FRAMES) {
+      s.phase = 'fight'; s.timer = 0; s.round++; s.fighters = newFighters()
+    }
+  } else if (fs[0].hp === 0 || fs[1].hp === 0) {
+    // Double KO: nobody scores and the Round is replayed (Rounds end only by KO, never by time).
+    if (fs[0].hp > 0) s.wins[0]++
+    else if (fs[1].hp > 0) s.wins[1]++
+    else s.round--
+    s.phase = s.wins[0] >= ROUNDS_TO_WIN || s.wins[1] >= ROUNDS_TO_WIN ? 'matchOver' : 'roundOver'
+    s.timer = 0
+  }
+  return s
+}
+
+/** FNV-1a over every field of the state; for desync detection and determinism tests. */
+export const hashState = (s: Match): number => {
+  let h = 0x811c9dc5
+  const mix = (n: number) => { h = Math.imul(h ^ n, 0x01000193) }
+  const walk = (v: unknown): void => {
+    if (typeof v === 'number') mix(v | 0)
+    else if (typeof v === 'boolean') mix(v ? 1 : 0)
+    else if (typeof v === 'string') for (let k = 0; k < v.length; k++) mix(v.charCodeAt(k))
+    else for (const k of Object.keys(v as object)) walk((v as Record<string, unknown>)[k])
+  }
+  walk(s)
+  return h >>> 0
+}
