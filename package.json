@@ -3,8 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "skins": "python3 tools/skins.py",
+    "predev": "npm run skins",
     "dev": "vite",
     "peer": "peerjs --port 9000 --path /peerjs",
+    "prebuild": "npm run skins",
     "build": "vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

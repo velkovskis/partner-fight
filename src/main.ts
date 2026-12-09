@@ -1,5 +1,8 @@
 import { TICK_MS, type Lockstep } from './net/lockstep'
 import { openSession } from './net/session'
+import stefanUrl from '../assets/generated/stefan.png'
+import nocheUrl from '../assets/generated/noche.png'
+import { CELL, SCALE, SKINS, pose } from './skins'
 import { BODY_HALF_W, COOLDOWN_FRAMES, projectileBox, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, ROUNDS_TO_WIN, MAX_HP, STAGE_W, createMatch, hitbox, hurtHeight, step, type Fighter, type Input } from './sim/sim'
 
 // `?local`: both Players on one keyboard. Online: each device reads only its own keyboard (either key set).
@@ -8,12 +11,15 @@ const KEYS: Record<string, [0 | 1, Input]> = {
   ArrowLeft: [1, LEFT], ArrowRight: [1, RIGHT], ArrowUp: [1, UP], ArrowDown: [1, DOWN], KeyK: [1, PUNCH], KeyL: [1, KICK], Semicolon: [1, SPECIAL],
 }
 const NAMES = ['Stefan', 'Noche']
-const COLOURS = ['#4a7bd0', '#e8892b']
+const COLOURS = ['#4a7bd0', '#e8892b'] // projectile placeholders until a Special Move sprite exists
+const sheets = [stefanUrl, nocheUrl].map((src) => Object.assign(new Image(), { src }))
+let showBoxes = false // B toggles the hurtbox/hitbox overlay
 const held: [Input, Input] = [0, 0]
-addEventListener('keydown', (e) => { const k = KEYS[e.code]; if (k) { held[k[0]] |= k[1]; e.preventDefault() } })
+addEventListener('keydown', (e) => { if (e.code === 'KeyB') showBoxes = !showBoxes; const k = KEYS[e.code]; if (k) { held[k[0]] |= k[1]; e.preventDefault() } })
 addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) held[k[0]] &= ~k[1] })
 
 const ctx = (document.getElementById('game') as HTMLCanvasElement).getContext('2d')!
+ctx.imageSmoothingEnabled = false
 const W = 640, GROUND = 320
 let state = createMatch()
 
@@ -21,13 +27,16 @@ const box = (x0: number, y0: number, y1: number, w: number, fill?: string, strok
   if (fill) { ctx.fillStyle = fill; ctx.fillRect(x0, GROUND - y1, w, y1 - y0) }
   if (stroke) { ctx.strokeStyle = stroke; ctx.strokeRect(x0, GROUND - y1, w, y1 - y0) }
 }
-const drawFighter = (f: Fighter, colour: string) => {
-  const h = hurtHeight(f)
-  ctx.globalAlpha = f.hp === 0 ? 0.35 : 1
-  box(f.x - BODY_HALF_W, f.y, f.y + h, 2 * BODY_HALF_W, colour)
-  ctx.globalAlpha = 1
-  box(f.x + f.facing * 8 - 3, f.y + h - 20, f.y + h - 14, 6, '#fff') // eye marks facing
-  if (f.stun > 0) box(f.x - BODY_HALF_W, f.y, f.y + h, 2 * BODY_HALF_W, undefined, f.blocked ? '#6cf' : '#f44')
+const drawFighter = (f: Fighter, n: 0 | 1) => {
+  const skin = SKINS[n]
+  const { row, col } = pose(skin, f, held[n], state)
+  ctx.save()
+  ctx.translate(f.x, GROUND - f.y - skin.foot * SCALE) // sprite feet on the ground line, centred on the Fighter
+  ctx.scale(f.facing, 1) // sheets face right
+  ctx.drawImage(sheets[n]!, col * CELL, row * CELL, CELL, CELL, -(CELL / 2) * SCALE, 0, CELL * SCALE, CELL * SCALE)
+  ctx.restore()
+  if (!showBoxes) return
+  box(f.x - BODY_HALF_W, f.y, f.y + hurtHeight(f), 2 * BODY_HALF_W, undefined, f.stun > 0 ? (f.blocked ? '#6cf' : '#f44') : '#0f0')
   const hb = hitbox(f)
   if (hb) box(hb.x0, hb.y0, hb.y1, hb.x1 - hb.x0, 'rgba(255,60,60,.5)')
 }
@@ -36,7 +45,7 @@ const centred = (t: string, y: number, size = 32) => { ctx.fillStyle = '#fff'; c
 const draw = () => {
   ctx.fillStyle = '#223'; ctx.fillRect(0, 0, W, 360)
   ctx.fillStyle = '#343'; ctx.fillRect(0, GROUND, W, 40)
-  state.fighters.forEach((f, n) => drawFighter(f, COLOURS[n]!))
+  state.fighters.forEach((f, n) => drawFighter(f, n as 0 | 1))
   ctx.globalAlpha = 1
   for (const p of state.projectiles) { const b = projectileBox(p); box(b.x0, b.y0, b.y1, b.x1 - b.x0, COLOURS[p.owner]) }
   state.fighters.forEach((f, n) => {
