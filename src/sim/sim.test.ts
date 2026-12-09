@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTACKS, BLOCK, COOLDOWN_FRAMES, DASH_FRAMES, HOOK, JUMP_KICK, KNOCKDOWN_FRAMES, LUNGE, PROJECTILE_DAMAGE, SPIN_KICK, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match } from './sim'
+import { ATTACKS, BLOCK, CINEMATIC_FRAMES, DASH_FRAMES, HOOK, JUMP_KICK, KNOCKDOWN_FRAMES, LUNGE, METER_MAX, METER_PER_DAMAGE, PROJECTILE_DAMAGE, RUSH, SPECIAL, SPIN_KICK, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match, type Side } from './sim'
 
 const run = (s: Match, n: number, i1 = 0, i2 = 0) => {
   for (let k = 0; k < n; k++) s = step(s, i1, i2)
@@ -164,38 +164,57 @@ describe('Match structure', () => {
   })
 })
 
-describe('special move', () => {
-  const withSpecialRange = () => { const s = duel(); s.fighters[1].x = 400; return s }
-  const SPECIAL_ = 64
-  it("can't fire during Cooldown, can again after it", () => {
-    let s = step(createMatch(), SPECIAL_, 0)
+describe('Special Move', () => {
+  // `n`'s Special Bar is full and the Fighters stand `gap` apart.
+  const charged = (n: Side, gap = 100) => { const s = duel(); s.fighters[1].x = 300 + gap; s.fighters[n].meter = METER_MAX; return s }
+  // `n` presses the button and the cinematic plays out.
+  const cast = (s: Match, n: Side) => run(step(s, n ? 0 : SPECIAL, n ? SPECIAL : 0), CINEMATIC_FRAMES)
+
+  it('the Special Bar fills by landing hits and by taking them, and buys nothing until it is full', () => {
+    const s = run(duel(), 30, PUNCH | SPECIAL, 0)
+    const dealt = 100 - s.fighters[1].hp
+    expect(dealt).toBeGreaterThan(0)
+    expect(s.fighters.map((f) => f.meter)).toEqual([METER_PER_DAMAGE * dealt, METER_PER_DAMAGE * dealt])
+    expect(s.phase).toBe('fight')
+  })
+  it('a full bar buys one Special Move: the cinematic freezes the fight, then the move is released', () => {
+    let s = step(charged(0), SPECIAL, 0)
+    expect(s).toMatchObject({ phase: 'cinematic', caster: 0 })
+    expect(s.fighters[0].meter).toBe(0)
+    const frozen = run(s, CINEMATIC_FRAMES - 1, LEFT, PUNCH)
+    expect(frozen.phase).toBe('cinematic')
+    expect(frozen.fighters).toEqual(s.fighters)
+    s = step(frozen, 0, 0)
+    expect(s.phase).toBe('fight')
     expect(s.projectiles).toHaveLength(1)
-    s.projectiles = []
-    s = step(s, SPECIAL_, 0)
-    expect(s.projectiles).toHaveLength(0)
-    s = run(s, COOLDOWN_FRAMES - 2, 0, 0)
-    s.projectiles = []
-    expect(step(s, SPECIAL_, 0).projectiles).toHaveLength(1)
+    expect(run(s, 60, SPECIAL, 0).phase).toBe('fight') // the bar is spent
   })
-  it('hit applies damage once and removes the projectile', () => {
-    const s = run(withSpecialRange(), 20, SPECIAL_, 0)
-    expect(s.projectiles).toHaveLength(0)
-    expect(s.fighters[1].hp).toBe(100 - PROJECTILE_DAMAGE)
+  it('one cinematic at a time: the other Fighter keeps a full bar', () => {
+    const s = charged(0); s.fighters[1].meter = METER_MAX
+    const after = step(s, SPECIAL, SPECIAL)
+    expect(after.caster).toBe(0)
+    expect(after.fighters[1].meter).toBe(METER_MAX)
   })
-  it('blocked projectile does reduced damage', () => {
-    const s = run(withSpecialRange(), 20, SPECIAL_, BLOCK)
-    expect(s.fighters[1].hp).toBe(100 - (PROJECTILE_DAMAGE >> 2))
+  it("Stefan's Meteor knocks down, hurts less through a Block, and fills only the bar of the Fighter it hits", () => {
+    const hit = run(cast(charged(0), 0), 20)
+    expect(hit.projectiles).toHaveLength(0)
+    expect(hit.fighters[1].hp).toBe(100 - PROJECTILE_DAMAGE)
+    expect(hit.fighters[1].down).toBeGreaterThan(0)
+    expect(hit.fighters.map((f) => f.meter)).toEqual([0, METER_PER_DAMAGE * PROJECTILE_DAMAGE])
+    expect(run(cast(charged(0), 0), 20, 0, BLOCK).fighters[1]).toMatchObject({ hp: 100 - (PROJECTILE_DAMAGE >> 2), down: 0 })
   })
-  it('disappears off-screen', () => {
-    const s = createMatch()
-    s.fighters[0].x = 40; s.fighters[1].x = 600
-    s.fighters[1].y = 200; s.fighters[1].vy = 0 // out of the way
-    const after = run(step(s, SPECIAL_, 0), 120)
+  it('a Meteor that is jumped over leaves the stage', () => {
+    const s = charged(0); s.fighters[1].y = 200 // in the air above its path
+    const after = run(cast(s, 0), 120)
     expect(after.projectiles).toHaveLength(0)
+    expect(after.fighters[1].hp).toBe(100)
   })
-  it('only hits what it reaches', () => {
-    const s = createMatch()
-    s.fighters[0].x = 300; s.fighters[1].x = 500
-    expect(run(s, 3, 0, SPECIAL_).fighters[0].hp).toBe(100) // still 150px away
+  it("Noche's Frost Rush charges across the stage, knocks down and stops where it lands", () => {
+    let s = cast(charged(1, 300), 1)
+    for (let t = 0; t < 40 && !s.fighters[0].down; t++) s = step(s, 0, 0)
+    expect(s.fighters[0].down).toBeGreaterThan(0)
+    expect(s.fighters[0].hp).toBe(100 - ATTACKS[RUSH].damage)
+    expect(s.fighters[1].meter).toBe(0)
+    expect(run(s, 10).fighters[1].x).toBe(s.fighters[1].x)
   })
 })

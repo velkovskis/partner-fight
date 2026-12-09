@@ -5,7 +5,11 @@ import floorUrl from '../assets/stage/floor.png'
 import fireballUrl from '../assets/fx/fireball.png'
 import iceShardUrl from '../assets/fx/ice-shard.png'
 import castUrl from '../assets/fx/cast-flash.png'
-import burstUrl from '../assets/fx/special-hit.png'
+import explosionUrl from '../assets/fx/explosion.png'
+import iceSparksAUrl from '../assets/fx/ice-sparks-a.png'
+import iceSparksBUrl from '../assets/fx/ice-sparks-b.png'
+import columnUrl from '../assets/fx/light-column.png'
+import snowUrl from '../assets/fx/snow.png'
 import punchHitUrl from '../assets/fx/punch-hit.png'
 import kickHitUrl from '../assets/fx/kick-hit.png'
 import blockUrl from '../assets/fx/block.png'
@@ -14,7 +18,7 @@ import kickSfx from '../assets/sfx/kick.mp3'
 import blockSfx from '../assets/sfx/block.wav'
 import specialSfx from '../assets/sfx/special.wav'
 import koSfx from '../assets/sfx/ko.wav'
-import { COOLDOWN_FRAMES, MAX_HP, MATCH_END_FRAMES, ROUNDS_TO_WIN, STAGE_W, projectileBox, type Match, type Side } from './sim/sim'
+import { CINEMATIC_FRAMES, MAX_HP, MATCH_END_FRAMES, METER_MAX, ROUNDS_TO_WIN, RUSH, STAGE_W, hitbox, projectileBox, type Match, type Side } from './sim/sim'
 import type { Fx } from './events'
 
 export const W = 640, H = 360, GROUND = 320
@@ -25,16 +29,22 @@ export const FIGHTER_COLOURS = ['#ff3ec8', '#2de2e6'] as const
 export const load = (src: string) => Object.assign(new Image(), { src })
 const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0
 const back = load(backUrl), floor = load(floorUrl)
-// Special Move art (SpritePilot, CC0): 32px strips facing right. Stefan throws fire, Noche ice.
-const SPECIAL_ART = [load(fireballUrl), load(iceShardUrl)] as const
+// Special Move art (Mira Forge): 8-frame loops of 64×64 hard-edged pixel art facing right, drawn at the Fighters' pixel size.
+// (hx, hy): the source pixel put on the stage point (the fireball's centre, the shard's tip).
+type Spell = { img: HTMLImageElement; hx: number; hy: number }
+const FIREBALL: Spell = { img: load(fireballUrl), hx: 47, hy: 32 }
+const ICE_SHARD: Spell = { img: load(iceShardUrl), hx: 61, hy: 32 }
+const SPELL_CELL = 64, BALL_R = 14 // BALL_R: the fireball's radius in source px
+const column = load(columnUrl), snow = load(snowUrl) // Noche's cinematic: frost light and snowfall (SpritePilot, CC0)
 const FX_CELL = 32, FX_SCALE = 2 // same pixel size as the Fighters
-const HEAD = 7 // source px from frame centre to the projectile's head, which sits on the hitbox
+const HANDS_UP = 90 // Stefan's raised hands above the ground
 
 // One-shot effect sheets: `frames` cells of w×h side by side, drawn facing right; (ax, ay) is the source pixel put on the event point.
-type Sheet = { img: HTMLImageElement; w: number; h: number; frames: number; ms: number; ax: number; ay: number }
-const sheet = (url: string, w: number, h: number, frames: number, ms: number, ax = w / 2, ay = h / 2): Sheet => ({ img: load(url), w, h, frames, ms, ax, ay })
+type Sheet = { img: HTMLImageElement; w: number; h: number; frames: number; ms: number; ax: number; ay: number; scale: number }
+const sheet = (url: string, w: number, h: number, frames: number, ms: number, ax = w / 2, ay = h / 2, scale = FX_SCALE): Sheet => ({ img: load(url), w, h, frames, ms, ax, ay, scale })
 const CAST = sheet(castUrl, 32, 32, 5, 250, 3, 16) // the flash starts at the left of its frame: on the hand
-const SPECIAL_HIT = sheet(burstUrl, 32, 32, 8, 530)
+const SPECIAL_HIT = sheet(explosionUrl, 32, 32, 10, 700, 16, 16, 4)
+const ICE_HIT = [sheet(iceSparksAUrl, 64, 64, 4, 600, 32, 32, 4), sheet(iceSparksBUrl, 64, 64, 4, 600, 32, 32, 4)] // two variations, played together
 const PUNCH_HIT = sheet(punchHitUrl, 48, 40, 11, 660, 17, 21) // sprays right from its pivot
 const KICK_HIT = sheet(kickHitUrl, 32, 32, 8, 530)
 const BLOCK_HIT = sheet(blockUrl, 32, 32, 7, 390) // shield arc on the left, sparks thrown right
@@ -61,7 +71,7 @@ const iced = (sheet: HTMLImageElement) => {
 
 // ---- Sound: triggered by observed state changes, never from inside the sim.
 const sfx = Object.fromEntries(Object.entries({ punch: punchSfx, kick: kickSfx, block: blockSfx, special: specialSfx, ko: koSfx }).map(([k, u]) => [k, Object.assign(new Audio(u), { preload: 'auto' })]))
-const play = (k: string, volume = 0.6) => { const a = sfx[k]!.cloneNode() as HTMLAudioElement; a.volume = volume; a.play().catch(() => {}) } // blocked until the first key press; fine
+const play = (k: string, volume = 0.6, rate = 1) => { const a = sfx[k]!.cloneNode() as HTMLAudioElement; a.volume = volume; a.playbackRate = rate; a.play().catch(() => {}) } // blocked until the first key press; fine
 
 // One-shot animations (hit, Block, cast flash, Special Move hit), timed by wall clock: presentation only.
 type Effect = { sheet: Sheet; ice: boolean; x: number; y: number; dir: 1 | -1; at: number }
@@ -72,10 +82,15 @@ let shakeUntil = 0
 export const playEvents = (events: Fx[], now = performance.now()) => {
   const spawn = (sheet: Sheet, e: Fx, dir: 1 | -1, ice = false) => effects.push({ sheet, ice, x: e.x, y: e.y, dir, at: now })
   for (const e of events) {
-    if (e.kind === 'special') { play('special', 0.4); spawn(CAST, e, e.dir, e.fighter === 1) }
+    if (e.kind === 'cinematic') play('special', 0.5)
+    else if (e.kind === 'special') { play('special', 0.4, 1.5); shakeUntil = now + 150; spawn(CAST, e, e.dir, e.fighter === 1) }
     else if (e.kind === 'ko') play('ko')
     else if (e.kind === 'block') { play('block'); spawn(BLOCK_HIT, e, e.dir) } // sparks fly back at the attacker
-    else if (e.source === 'special') { play('kick'); shakeUntil = now + 200; spawn(SPECIAL_HIT, e, 1, e.fighter === 0) } // thrower's colours
+    else if (e.source === 'special') { // the attacker's element: Stefan (hit Fighter 1) explodes, Noche shatters ice
+      play('kick'); shakeUntil = now + 400
+      if (e.fighter === 0) for (const s of ICE_HIT) { spawn(s, e, 1); spawn(s, e, -1) } // mirrored too: a dense burst
+      else spawn(SPECIAL_HIT, e, 1)
+    }
     else if (e.source === 'punch') { play('punch'); spawn(PUNCH_HIT, e, e.dir === 1 ? -1 : 1) } // sprays into the Fighter hit
     else { play('kick'); spawn(KICK_HIT, e, 1) }
   }
@@ -89,7 +104,12 @@ export const shake = (now = performance.now()) => (now < shakeUntil ? ((now / 33
 // non-integer screen scale leave hairline gaps between them.
 let stage: HTMLCanvasElement | undefined
 const STAGE_FLOOR_Y = 150
-export const drawStage = (ctx: CanvasRenderingContext2D) => {
+/** 0..1: how far the picture is pushed into the Special Move cinematic (in over its first 12 ticks, out over its last 8); 0 outside it.
+ *  Timed by the sim's `cinematic` phase, so both devices show the same frame. */
+const push = (m: Match) => (m.phase === 'cinematic' ? Math.min(1, (m.timer + 1) / 12, (CINEMATIC_FRAMES - m.timer) / 8) : 0)
+
+/** During a cinematic the camera pushes in on the caster (the transform stays on `ctx` for the rest of the world) and the Stage dims. */
+export const drawStage = (ctx: CanvasRenderingContext2D, m: Match) => {
   if (!stage && ready(back) && ready(floor)) {
     stage = Object.assign(document.createElement('canvas'), { width: W, height: H })
     const g = stage.getContext('2d')!
@@ -101,22 +121,41 @@ export const drawStage = (ctx: CanvasRenderingContext2D) => {
     for (let x = 0; x < W; x += fw) g.drawImage(floor, x, STAGE_FLOOR_Y, fw, floor.naturalHeight * 2)
     g.fillStyle = 'rgba(8,10,18,.72)'; g.fillRect(0, 0, W, 82) // keeps the HUD readable over the skyline
   }
+  const p = push(m)
+  if (p) { const x = m.fighters[m.caster].x, k = 1 + 0.4 * p; ctx.translate(x, GROUND); ctx.scale(k, k); ctx.translate(-x, -GROUND) }
   if (stage) ctx.drawImage(stage, 0, 0)
   else { ctx.fillStyle = '#10151f'; ctx.fillRect(0, 0, W, H) }
+  if (p) { ctx.fillStyle = `rgba(4,6,14,${0.6 * p})`; ctx.fillRect(0, 0, W, H) }
 }
 
-export const drawProjectiles = (ctx: CanvasRenderingContext2D, m: Match) => {
-  const frame = Math.floor(m.tick / 5) % 8, size = FX_CELL * FX_SCALE // 8 frames at 12 fps
-  for (const p of m.projectiles) {
-    const art = SPECIAL_ART[p.owner]
-    if (!ready(art)) continue
-    const b = projectileBox(p)
-    ctx.save()
-    ctx.translate((b.x0 + b.x1) / 2, GROUND - (b.y0 + b.y1) / 2)
-    ctx.scale(p.vx < 0 ? -1 : 1, 1)
-    ctx.drawImage(art, frame * FX_CELL, 0, FX_CELL, FX_CELL, -size / 2 - HEAD * FX_SCALE, -size / 2, size, size)
-    ctx.restore()
+/** A Special Move strip's current frame with its (hx, hy) on the stage point (x, y up from the ground). `turn` rotates it. */
+const spell = (ctx: CanvasRenderingContext2D, s: Spell, x: number, y: number, tick: number, dir: 1 | -1 = 1, scale = FX_SCALE, turn = 0) => {
+  if (!ready(s.img)) return
+  ctx.save()
+  ctx.translate(x, GROUND - y)
+  ctx.rotate(turn)
+  ctx.scale(dir * scale, scale)
+  ctx.drawImage(s.img, (Math.floor(tick / 5) % 8) * SPELL_CELL, 0, SPELL_CELL, SPELL_CELL, -s.hx, -s.hy, SPELL_CELL, SPELL_CELL) // 12 fps
+  ctx.restore()
+}
+
+/** Special Move art read straight from sim state: what the caster gathers in the cinematic, Stefan's Meteor in flight, the ice spear ahead of Noche's Frost Rush. */
+export const drawSpecials = (ctx: CanvasRenderingContext2D, m: Match) => {
+  if (m.phase === 'cinematic') {
+    const x = m.fighters[m.caster].x, t = m.timer
+    if (m.caster === 0) { // the fireball grows over Stefan's raised hands, turned so its embers rise
+      const k = FX_SCALE * (0.25 + 0.75 * Math.min(1, t / 60))
+      spell(ctx, FIREBALL, x, HANDS_UP + BALL_R * k, t, 1, k, Math.PI / 2)
+    } else if (m.caster === 1 && ready(column)) { // a column of frost light comes down on Noche, once over the cinematic
+      const size = FX_CELL * 5
+      ctx.globalAlpha = 0.45 // she shows through it
+      ctx.drawImage(column, Math.floor((t * 12) / CINEMATIC_FRAMES) * FX_CELL, 0, FX_CELL, FX_CELL, x - size / 2, GROUND - size, size, size)
+      ctx.globalAlpha = 1
+    }
   }
+  for (const p of m.projectiles) { const b = projectileBox(p); spell(ctx, FIREBALL, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, m.tick, p.vx < 0 ? -1 : 1) }
+  const n = m.fighters[1]
+  if (n.attack === RUSH && hitbox(n) && !n.attackHit) spell(ctx, ICE_SHARD, n.x + n.facing * 84, n.y + 44, m.tick, n.facing) // the crystal starts at her fist and leads her charge
 }
 
 export const drawEffects = (ctx: CanvasRenderingContext2D, now = performance.now()) => {
@@ -127,7 +166,7 @@ export const drawEffects = (ctx: CanvasRenderingContext2D, now = performance.now
     ctx.save()
     ctx.translate(e.x, GROUND - e.y)
     ctx.scale(e.dir, 1)
-    ctx.drawImage(e.ice ? iced(s.img) : s.img, f * s.w, 0, s.w, s.h, -s.ax * FX_SCALE, -s.ay * FX_SCALE, s.w * FX_SCALE, s.h * FX_SCALE)
+    ctx.drawImage(e.ice ? iced(s.img) : s.img, f * s.w, 0, s.w, s.h, -s.ax * s.scale, -s.ay * s.scale, s.w * s.scale, s.h * s.scale)
     ctx.restore()
   }
 }
@@ -178,8 +217,26 @@ export const drawWin = (ctx: CanvasRenderingContext2D, m: Match) => {
   text(ctx, `${m.rematch.filter(Boolean).length}/2 ready`, W / 2, 300, 20)
 }
 
-/** Health, Cooldown and Round-win bars with each Fighter's Portrait and name. */
+const SPECIAL_NAMES = ['TOO HOT 2 HANDLE', 'ICE ICE BABY'] as const
+/** The cinematic's screen layer, shown instead of the HUD: letterbox bars, speed lines, and the caster's Portrait and move name sliding in from their side. */
+const drawCutIn = (ctx: CanvasRenderingContext2D, m: Match) => {
+  const n = m.caster, p = push(m), t = m.timer, dir = m.fighters[n].facing
+  if (n === 1 && ready(snow)) for (let x = 0; x < W; x += 64) for (let y = 0; y < H; y += 64) ctx.drawImage(snow, (Math.floor(t / 4) % 16) * FX_CELL, 0, FX_CELL, FX_CELL, x, y, 64, 64)
+  ctx.fillStyle = FIGHTER_COLOURS[n]; ctx.globalAlpha = 0.4 * p
+  for (let i = 0; i < 12; i++) { // speed lines streaking the way the caster faces
+    const x = ((i * 173 + t * (24 + (i % 5) * 6)) % (W + 200)) - 200
+    ctx.fillRect(dir === 1 ? x : W - x - 140, 70 + ((i * 53) % 230), 140, 2)
+  }
+  ctx.globalAlpha = 1
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, 56 * p); ctx.fillRect(0, H - 24 * p, W, 24 * p)
+  const slide = (1 - p) * (n === 0 ? -260 : 260) // off-screen on the caster's side until pushed in
+  drawPortrait(ctx, n, (n === 0 ? 16 : W - 112) + slide, 8, 96)
+  text(ctx, SPECIAL_NAMES[n], (n === 0 ? 128 : W - 128) + slide, 42, 32, n === 0 ? 'left' : 'right')
+}
+
+/** Health, Special Bar and Round-win bars with each Fighter's Portrait and name. */
 export const drawHud = (ctx: CanvasRenderingContext2D, m: Match) => {
+  if (m.phase === 'cinematic') return drawCutIn(ctx, m)
   m.fighters.forEach((f, n) => {
     const w = 220, x = n === 0 ? 76 : STAGE_W - 76 - w
     drawPortrait(ctx, n as Side, n === 0 ? 12 : STAGE_W - 12 - 56, 12, 56)
@@ -187,9 +244,9 @@ export const drawHud = (ctx: CanvasRenderingContext2D, m: Match) => {
     const fill = (w * f.hp) / MAX_HP
     ctx.fillStyle = '#e33'; ctx.fillRect(n === 0 ? x : x + w - fill, 30, fill, 18)
     text(ctx, NAMES[n]!, n === 0 ? x : x + w, 24, 16, n === 0 ? 'left' : 'right')
-    const cd = (w * (COOLDOWN_FRAMES - f.cooldown)) / COOLDOWN_FRAMES // Cooldown bar: full = Special Move ready
-    ctx.fillStyle = '#334'; ctx.fillRect(x, 70, w, 6)
-    ctx.fillStyle = f.cooldown === 0 ? '#6f6' : '#68a'; ctx.fillRect(n === 0 ? x : x + w - cd, 70, cd, 6)
+    const sp = (w * f.meter) / METER_MAX // Special Bar: full and blinking = Special Move ready
+    ctx.fillStyle = '#334'; ctx.fillRect(x, 70, w, 8)
+    ctx.fillStyle = f.meter < METER_MAX ? '#68a' : m.tick & 16 ? '#fff' : FIGHTER_COLOURS[n]!; ctx.fillRect(n === 0 ? x : x + w - sp, 70, sp, 8)
     for (let r = 0; r < ROUNDS_TO_WIN; r++) { ctx.fillStyle = r < m.wins[n]! ? '#fc0' : '#555'; ctx.fillRect(n === 0 ? x + r * 16 : x + w - 12 - r * 16, 54, 12, 12) }
   })
   if (m.phase === 'roundOver') text(ctx, 'KO!', W / 2, 150, 64)

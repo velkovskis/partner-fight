@@ -3,9 +3,9 @@ import { openConnection } from './net/connection'
 import stefanUrl from '../assets/generated/stefan.png'
 import nocheUrl from '../assets/generated/noche.png'
 import { CELL, SCALE, SKINS, pose } from './skins'
-import { GROUND, W, H, VS_MS, drawEffects, drawHud, drawProjectiles, drawStage, drawVs, load, playEvents, shake, text } from './presentation'
+import { GROUND, W, H, VS_MS, drawEffects, drawHud, drawSpecials, drawStage, drawVs, load, playEvents, shake, text } from './presentation'
 import { observe } from './events'
-import { BLOCK, BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, hurtHeight, step, type Fighter, type Input, type Match, type Side } from './sim/sim'
+import { BLOCK, BODY_HALF_W, DOWN, KICK, LEFT, PUNCH, RIGHT, RUSH, SPECIAL, UP, createMatch, hitbox, hurtHeight, step, type Fighter, type Input, type Match, type Side } from './sim/sim'
 
 // `?local`: both Players on one keyboard. Online: each device reads only its own keyboard (either key set).
 const KEYS: Record<string, [Side, Input]> = {
@@ -37,11 +37,15 @@ const box = (x0: number, y0: number, y1: number, w: number, fill?: string, strok
 const drawFighter = (f: Fighter, n: Side, inputs: readonly Input[]) => {
   const skin = SKINS[n]
   const { row, col, flip } = pose(skin, f, inputs[n]!, state)
-  ctx.save()
-  ctx.translate(f.x, GROUND - f.y - skin.foot * SCALE) // sprite feet on the ground line, centred on the Fighter
-  ctx.scale(flip ? -f.facing : f.facing, 1) // sheets face right, except rows marked facesLeft
-  ctx.drawImage(sheets[n]!, col * CELL, row * CELL, CELL, CELL, -(CELL / 2) * SCALE, 0, CELL * SCALE, CELL * SCALE)
-  ctx.restore()
+  const trail = f.attack === RUSH && hitbox(f) && !f.attackHit ? 3 : 0 // Frost Rush leaves afterimages behind her
+  for (let g = trail; g >= 0; g--) {
+    ctx.save()
+    ctx.globalAlpha = 1 / (1 + g)
+    ctx.translate(f.x - f.facing * g * 18, GROUND - f.y - skin.foot * SCALE) // sprite feet on the ground line, centred on the Fighter
+    ctx.scale(flip ? -f.facing : f.facing, 1) // sheets face right, except rows marked facesLeft
+    ctx.drawImage(sheets[n]!, col * CELL, row * CELL, CELL, CELL, -(CELL / 2) * SCALE, 0, CELL * SCALE, CELL * SCALE)
+    ctx.restore()
+  }
   if (!showBoxes) return
   box(f.x - BODY_HALF_W, f.y, f.y + hurtHeight(f), 2 * BODY_HALF_W, undefined, f.stun > 0 ? (f.blocked ? '#6cf' : '#f44') : '#0f0')
   const hb = hitbox(f)
@@ -51,10 +55,10 @@ const draw = () => {
   const s = shake()
   ctx.save()
   ctx.translate(s, -s)
-  drawStage(ctx)
+  drawStage(ctx, state)
   const inputs = local ? held : lockstep?.inputs ?? [0, 0] // each Player's own input, for the walk and Block poses
   state.fighters.forEach((f, n) => drawFighter(f, n as Side, inputs))
-  drawProjectiles(ctx, state)
+  drawSpecials(ctx, state)
   drawEffects(ctx)
   ctx.restore()
   if (menu.hidden) drawHud(ctx, state) // the main menu shows only the Stage and idle Fighters behind it

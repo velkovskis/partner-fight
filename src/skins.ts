@@ -1,6 +1,6 @@
 // Skins: which Pozac sprite frame a Fighter shows. Pure and render-only: the sim never sees it, so both
-// Fighters share one Moveset and identical hitboxes/hurtboxes whatever their art looks like (ADR 0003).
-import { ATTACKS, BLOCKSTUN, COOLDOWN_FRAMES, HITSTUN, HOOK, JUMP_KICK, JUMP_V, KICK, KNOCKDOWN_FRAMES, LEFT, LUNGE, PUNCH, RIGHT, SPIN_KICK, airborne, canBlock, type Fighter, type Input, type Match } from './sim/sim'
+// Fighters share identical hitboxes/hurtboxes whatever their art looks like (ADR 0003); only the Special Move differs per Fighter.
+import { ATTACKS, BLOCKSTUN, CINEMATIC_FRAMES, HITSTUN, HOOK, JUMP_KICK, JUMP_V, KICK, KNOCKDOWN_FRAMES, LEFT, LUNGE, METEOR, PUNCH, RIGHT, RUSH, SPIN_KICK, airborne, canBlock, type Fighter, type Input, type Match } from './sim/sim'
 
 export const CELL = 96 // source frame size; the sheets are 96x96 cells (row, col)
 export const SCALE = 2 // integer scale, nearest-neighbour
@@ -11,7 +11,8 @@ export type Skin = {
   foot: number // sheet row just below the feet, so every frame stands on the ground line
   idle: Frames; walk: Frames; run: Frames; jump: Frames; crouch: Frames; block: Frames; hit: Frames; knockdown: Frames; getUp: Frames
   punch: Attack; kick: Attack; hook: Attack; lunge: Attack; spinKick: Attack; jumpKick: Attack
-  special: Frames // forward-reaching throw pose for the Special Move
+  charge: Frames // gathering power through the Special Move cinematic
+  special: Attack // the Fighter's own Special Move
 }
 
 // Stefan's pack has no hook or second kick: his Hook is the Special Move's overhand throw, his Spin Kick his kick played twice.
@@ -32,7 +33,8 @@ export const STEFAN: Skin = {
   lunge: { row: 3, startup: [0, 1], active: [2, 3], recovery: [4, 5] },
   spinKick: { row: 4, startup: [0, 1], active: [2, 3, 4, 2, 3], recovery: [4, 5, 6] },
   jumpKick: { row: 5, startup: [4], active: [5, 6], recovery: [7] },
-  special: { row: 13, frames: [6] },
+  charge: { row: 12, frames: [0, 3, 4, 3, 4, 3, 4, 3] }, // lifts the flame overhead
+  special: { row: 13, startup: [], active: [], recovery: [2, 3, 4, 5, 6] }, // Meteor: the overhand throw
 }
 
 export const NOCHE: Skin = {
@@ -52,14 +54,14 @@ export const NOCHE: Skin = {
   lunge: { row: 3, startup: [0, 1], active: [2, 3, 4], recovery: [5, 6, 7] },
   spinKick: { row: 4, startup: [0, 1, 2], active: [3, 4, 5, 6, 7], recovery: [8, 9] },
   jumpKick: { row: 4, startup: [5], active: [6, 7], recovery: [7] },
-  special: { row: 13, frames: [3] },
+  charge: { row: 3, frames: [0, 1, 0, 1, 0, 1] }, // fist drawn back
+  special: { row: 3, startup: [2], active: [3, 4, 5, 3, 4, 5], recovery: [6, 7] }, // Frost Rush: the Lunge Punch's dash, sustained
 }
 
 export const SKINS: readonly [Skin, Skin] = [STEFAN, NOCHE]
 
-const SPECIAL_POSE_TICKS = 14
 const FALL_TICKS = 24, GET_UP_TICKS = 30 // a knockdown: topple, lie still, then get up over its last ticks
-const ATTACK_ART = { [PUNCH]: 'punch', [KICK]: 'kick', [HOOK]: 'hook', [LUNGE]: 'lunge', [SPIN_KICK]: 'spinKick', [JUMP_KICK]: 'jumpKick' } as const
+const ATTACK_ART = { [PUNCH]: 'punch', [KICK]: 'kick', [HOOK]: 'hook', [LUNGE]: 'lunge', [SPIN_KICK]: 'spinKick', [JUMP_KICK]: 'jumpKick', [METEOR]: 'special', [RUSH]: 'special' } as const
 
 export type Pose = { row: number; col: number; flip?: boolean } // flip: mirror the frame so it faces the way the Fighter does
 
@@ -70,6 +72,7 @@ const pick = (a: Frames, i: number, n: number): Pose => ({ row: a.row, col: spre
 
 /** The sprite frame for a Fighter this tick. `held` is that Player's input on the last stepped tick (walk and Block show before the sim moves). */
 export const pose = (skin: Skin, f: Fighter, held: Input, m: Match): Pose => {
+  if (m.phase === 'cinematic' && f === m.fighters[m.caster]) return pick(skin.charge, m.timer, CINEMATIC_FRAMES)
   if (f.hp === 0) return pick(skin.knockdown, Math.min(m.timer, 47), 48) // KO: topple over the first 48 ticks, then stay down
   if (f.down > 0) return f.down > GET_UP_TICKS ? pick(skin.knockdown, Math.min(KNOCKDOWN_FRAMES - f.down, FALL_TICKS - 1), FALL_TICKS) : pick(skin.getUp, GET_UP_TICKS - f.down, GET_UP_TICKS)
   if (f.stun > 0) return f.blocked ? pick(skin.block, BLOCKSTUN - f.stun, BLOCKSTUN) : pick(skin.hit, HITSTUN - f.stun, HITSTUN)
@@ -82,7 +85,6 @@ export const pose = (skin: Skin, f: Fighter, held: Input, m: Match): Pose => {
   }
   if (f.dash > 0) return cycle(skin.run, m.tick, 3)
   if (airborne(f)) return pick(skin.jump, JUMP_V - f.vy, 2 * JUMP_V + 1)
-  if (f.cooldown > COOLDOWN_FRAMES - SPECIAL_POSE_TICKS) return pick(skin.special, 0, 1) // just threw the Special Move
   if (f.crouch) return pick(skin.crouch, 0, 1)
   if (canBlock(f, held)) return pick(skin.block, 0, 1)
   return cycle(held & (LEFT | RIGHT) ? skin.walk : skin.idle, m.tick, 6)

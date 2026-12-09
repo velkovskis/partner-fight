@@ -13,12 +13,16 @@ never committed; they are placed on the build machine and the generated Skins ar
 
 No frame of either body is AI-generated; the only edits are colour swaps and Noche's single-pixel skirt flowers.
 
-## Special Move and impact art (CC0)
+## Special Move and impact art (CC0, except where a row says otherwise)
 
 | Asset | Used for | Source | Licence |
 | --- | --- | --- | --- |
-| **SpritePilot**, Magic & Projectiles pack: `fireball-32px_strip8.png` (`assets/fx/fireball.png`), `ice-shard-32px_strip8.png` (`assets/fx/ice-shard.png`) | Stefan's and Noche's Special Move projectiles | https://spritepilot.com/free-game-assets/magic | CC0 |
-| **SpritePilot**, Combat Effects pack: `muzzle-flash-32px_strip5.png` (`assets/fx/cast-flash.png`), `critical-hit-32px_strip8.png` (`assets/fx/special-hit.png`), `parry-flash-32px_strip7.png` (`assets/fx/block.png`) | Special Move cast flash and impact (red/blue swapped at runtime for Noche), Block flash | https://spritepilot.com/free-game-assets/combat | CC0 |
+| **Mira Forge**, Free Pixel Spell Effects: `fireball_64x64_sheet.png`, `ice_shard_64x64_sheet.png`, unchanged (`assets/fx/fireball.png`, `assets/fx/ice-shard.png`) | Stefan's Too Hot 2 Handle fireball (also the one he gathers in his Cinematic), the ice shard of Noche's Ice Ice Baby | https://miraforge.itch.io/free-pixel-spell-effects | Mira Forge free licence: free to use and modify in any project, credit optional, not to be redistributed as an asset pack |
+| **SpritePilot**, Magic & Projectiles pack: `teleport-32px_strip12.png` (`assets/fx/light-column.png`) | The frost light in Noche's Cinematic | https://spritepilot.com/free-game-assets/magic | CC0 |
+| **SpritePilot**, Combat Effects pack: `muzzle-flash-32px_strip5.png` (`assets/fx/cast-flash.png`), `parry-flash-32px_strip7.png` (`assets/fx/block.png`) | Special Move release flash (red/blue swapped at runtime for Noche), Block flash | https://spritepilot.com/free-game-assets/combat | CC0 |
+| **SpritePilot**, Effects pack: `explosion-32px_strip10.png` (`assets/fx/explosion.png`) | Too Hot 2 Handle impact | https://spritepilot.com/free-game-assets/effects | CC0 |
+| "Sparks (Fire, Ice, Blood)" by **Clint Bellanger**: the two ice rows of `sparks.png`, cropped unchanged (`assets/fx/ice-sparks-a.png`, `assets/fx/ice-sparks-b.png`) | Ice Ice Baby impact | https://opengameart.org/content/sparks-fire-ice-blood | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/), attribution required |
+| **SpritePilot**, Weather & Ambient pack: `snow-32px_strip16.png` (`assets/fx/snow.png`) | Snowfall in Noche's Cinematic | https://spritepilot.com/free-game-assets/weather | CC0 |
 | **nerijs**, PVFX Foundry 1.3.0: `effects/impacts/punch-hit/lit/grid/sprite-sheet.png`, laid out as one row (`assets/fx/punch-hit.png`) | Punch hit | https://nerijs.itch.io/pvfx-foundry | CC0 |
 | **cs5475**, Free Pixel Effects: `hit-sparks/hit-spark-32-b.png` (`assets/fx/kick-hit.png`) | Kick hit | https://cs5475.itch.io/free-pixel-effects | CC0 |
 
@@ -36,7 +40,7 @@ No frame of either body is AI-generated; the only edits are colour swaps and Noc
 | --- | --- | --- | --- |
 | `punch.mp3` (`attack_hit_1.mp3`), `kick.mp3` (`attack_hit.mp3`) by **pauliuw** | Punch / kick hit | https://opengameart.org/content/attack-miss-or-hit-sounds2 | CC0 |
 | `block.wav` (`impact.2.ogg`) by **StarNinjas** | Block | https://opengameart.org/content/10-impactshield-blocks | CC0 |
-| `special.wav` (`105016__julien-matthey__jm-fx-fireball-01`) by **Julien Matthey** (submitted by diligentcircle) | Special Move throw | https://opengameart.org/content/fireball-1 | CC0 |
+| `special.wav` (`105016__julien-matthey__jm-fx-fireball-01`) by **Julien Matthey** (submitted by diligentcircle) | Special Move Cinematic and release | https://opengameart.org/content/fireball-1 | CC0 |
 | `ko.wav` (`die1.ogg`) by **TinyWorlds** | KO | https://opengameart.org/content/5-hit-sounds-dying | CC0 |
 
 ## Portraits

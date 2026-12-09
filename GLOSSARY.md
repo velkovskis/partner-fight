@@ -15,7 +15,7 @@ The on-screen character a **Player** controls; one per **Player**, each wearing 
 _Avoid_: Character, avatar, hero
 
 **Skin**:
-The visual appearance of a **Fighter**: a body sprite set plus that Player's hair and outfit colours. The two Fighters have different Skins but one shared **Moveset**.
+The visual appearance of a **Fighter**: a body sprite set plus that Player's hair and outfit colours. The two Fighters have different Skins but one shared **Moveset**, apart from each Fighter's own **Special Move**.
 _Avoid_: Costume, model
 
 **Portrait**:
@@ -29,11 +29,16 @@ _Avoid_: Abilities, kit
 ### Combat
 
 **Special Move**:
-A projectile attack triggered by a dedicated button and gated by a **Cooldown**.
+A **Fighter**'s own signature attack, triggered by a dedicated button when that Fighter's **Special Bar** is full, which it empties. It opens with a **Cinematic**; then Stefan throws a fireball in Too Hot 2 Handle (a heavy projectile; *Meteor* in code) and Noche charges across the stage in Ice Ice Baby (*Frost Rush* in code). A clean hit from either knocks the target down.
 _Avoid_: Super, ultimate, hadouken
 
-**Cooldown**:
-The time after a **Special Move** during which that **Fighter** cannot use it again.
+**Special Bar**:
+A **Fighter**'s bar that fills as they land hits and as they take hits, and starts every **Round** empty. A full bar buys one **Special Move**. A Special Move that lands fills only the bar of the Fighter it hit.
+_Avoid_: Cooldown, meter, energy
+
+**Cinematic**:
+The short cutscene that opens a **Special Move**. The fight is frozen for both **Players** while it plays.
+_Avoid_: Cutscene, intro, super freeze
 
 **Block**:
 Holding the Block button to take reduced damage from an attack. A blocking **Fighter** stands (or crouches) still.

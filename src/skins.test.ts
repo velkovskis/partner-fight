@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BLOCK, DASH_FRAMES, DOWN, KICK, KNOCKDOWN_FRAMES, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, step, type Input, type Match } from './sim/sim'
+import { BLOCK, CINEMATIC_FRAMES, DASH_FRAMES, DOWN, KICK, KNOCKDOWN_FRAMES, LEFT, METER_MAX, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, step, type Input, type Match } from './sim/sim'
 import { SKINS, pose, type Skin } from './skins'
 
 const duel = (gap = 40) => {
@@ -58,8 +58,11 @@ describe.each(SKINS)('Skin %#', (skin) => {
     const ko = duel(); ko.fighters[0].hp = 0
     expect(pose(skin, ko.fighters[0], 0, ko).row).toBe(skin.knockdown.row)
 
-    const sp = step(duel(300), SPECIAL, 0)
-    expect(pose(skin, sp.fighters[0], 0, sp)).toEqual({ row: skin.special.row, col: skin.special.frames[0] })
+    let sp = duel(300); sp.fighters[0].meter = METER_MAX
+    sp = step(sp, SPECIAL, 0) // the cinematic shows the charge, then the Special Move's own frames follow
+    expect(pose(skin, sp.fighters[0], 0, sp)).toEqual({ row: skin.charge.row, col: skin.charge.frames[0] })
+    for (let t = 0; t < CINEMATIC_FRAMES; t++) sp = step(sp, 0, 0)
+    expect(pose(skin, sp.fighters[0], 0, sp).row).toBe(skin.special.row)
 
     const c = step(duel(300), DOWN, 0)
     expect(pose(skin, c.fighters[0], DOWN, c).row).toBe(skin.crouch.row)
