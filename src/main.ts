@@ -18,8 +18,16 @@ const held: [Input, Input] = [0, 0]
 addEventListener('keydown', (e) => { if (import.meta.env.DEV && e.code === 'KeyB') showBoxes = !showBoxes; const k = KEYS[e.code]; if (k) { held[k[0]] |= k[1]; e.preventDefault() } })
 addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) held[k[0]] &= ~k[1] })
 
-const ctx = (document.getElementById('game') as HTMLCanvasElement).getContext('2d')!
-ctx.imageSmoothingEnabled = false
+const canvas = document.getElementById('game') as HTMLCanvasElement
+const ctx = canvas.getContext('2d')!
+// Draw at the screen's real pixel size (not 640×360 stretched by CSS) so text and Portraits stay sharp.
+const fit = () => {
+  const s = (canvas.clientWidth * devicePixelRatio) / W
+  canvas.width = Math.round(W * s); canvas.height = Math.round(H * s)
+  ctx.setTransform(s, 0, 0, s, 0, 0); ctx.imageSmoothingEnabled = false // resizing the canvas resets both
+}
+fit()
+addEventListener('resize', fit)
 let state = createMatch()
 
 const box = (x0: number, y0: number, y1: number, w: number, fill?: string, stroke?: string) => {
