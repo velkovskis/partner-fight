@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Build the gitignored style reference from the Pozac sheets (ADR 0003).
+
+  faces/style-ref [POZAC_DIR]   (default assets/vendor/pozac)
+
+Writes faces/style/{stefan,noche}-head-x8.png (idle head crop, 8x nearest) and
+faces/style/palette.png (16-colour swatch of both packs) for faces/snap and for
+attaching to ChatGPT/Gemini. Output is Pozac-derived: never commit it.
+"""
+import sys
+from pathlib import Path
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+pozac = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "assets/vendor/pozac"
+out = ROOT / "faces/style"
+out.mkdir(exist_ok=True)
+HEAD = 24  # rows below the top of the sprite that cover the head
+
+pixels = []
+for name in ("stefan", "noche"):
+    sheet = Image.open(next(pozac.glob(f"{name}/*/Player tile/Player 96X96 (1).png"))).convert("RGBA")
+    frame = sheet.crop((0, 0, 96, 96))  # first idle frame
+    x0, y0, x1, y1 = frame.getbbox()
+    head = frame.crop((x0 - 4, y0 - 2, x1 + 4, y0 + HEAD))
+    head.resize((head.width * 8, head.height * 8), Image.NEAREST).save(out / f"{name}-head-x8.png")
+    pixels += [p for p in frame.getdata() if p[3] == 255]
+
+strip = Image.new("RGBA", (len(pixels), 1))
+strip.putdata(pixels)
+pal = strip.convert("RGB").quantize(16, method=Image.Quantize.MEDIANCUT)
+cols = [tuple(pal.getpalette()[i * 3:i * 3 + 3]) for i in range(16)]
+sw = Image.new("RGB", (16 * 32, 32))
+for i, c in enumerate(cols):
+    sw.paste(c, (i * 32, 0, i * 32 + 32, 32))
+sw.save(out / "palette.png")
+print("wrote", out)

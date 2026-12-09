@@ -1,6 +1,8 @@
 # Pozac packs forbid redistribution and this repo is public (ADR 0003)
-assets/vendor/pozac/
+assets/vendor/pozac
 assets/generated/
 # Real photos of the Players never go in git
 faces/photos/
 faces/raw/
+# Pozac-derived style reference (faces/style-ref)
+faces/style/
