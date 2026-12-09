@@ -73,6 +73,8 @@ const startOnline = () => {
   const s = openSession(params.get('room'), (tick) => console.error('desync at tick', tick))
   s.onShareLink = (url) => { console.log('share link', url); shareLink = url; notice = 'Share this link with your partner:' }
   s.onStart = (l, side) => { lockstep = l; notice = ''; console.log(`Match start: side ${side}, Input Delay ${l.delay} frames`) }
+  // Hidden tabs get no rAF: advance on message arrival (paced by the visible peer) so it never stalls.
+  s.onRx = () => { if (document.hidden) while (lockstep?.advance(() => held[0] | held[1])) state = lockstep.match }
   s.onLost = () => { lockstep = undefined; state = createMatch(); notice = 'Connection lost'; params.delete('room'); shareLink = ''; setTimeout(startOnline, 2000) }
 }
 if (!local) startOnline()

@@ -17,6 +17,7 @@ export type Session = {
   onShareLink?: (url: string) => void
   onStart?: (lockstep: Lockstep, side: 0 | 1) => void
   onLost?: () => void
+  onRx?: () => void // after each game message, so a throttled hidden tab can advance without rAF
   close(): void
 }
 
@@ -53,7 +54,7 @@ export const openSession = (room: string | null, onDesync: (tick: number) => voi
       } else if (m.t === 'delay' && side === 1) {
         lockstep = new Lockstep(1, m.frames, { send }, onDesync)
         session.onStart?.(lockstep, 1)
-      } else lockstep?.receive(m)
+      } else { lockstep?.receive(m); session.onRx?.() }
     })
     conn.on('close', lose)
     conn.on('error', lose)
