@@ -1,5 +1,5 @@
-# The game on the VPS, run from ~/partner-fight (deploy/ copied there, the build in ./site):
-#   docker compose up -d
+# The game on the VPS, run from ~/partner-fight (deploy/ copied there by deploy/deploy.sh, the build in ./site).
+# ~/partner-fight/.env holds TURN_SECRET (created by the deploy script, never in git).
 name: partner-fight
 
 services:
@@ -16,6 +16,47 @@ services:
       # Certificates: losing them means re-issuing, which Let's Encrypt rate-limits.
       - caddy-data:/data
       - caddy-config:/config
+
+  peer:
+    image: peerjs/peerjs-server
+    restart: unless-stopped
+    command: ["--port", "9000", "--path", "/peerjs"]
+
+  turn-credentials:
+    image: node:22-alpine
+    restart: unless-stopped
+    environment:
+      TURN_HOST: fight.tactiq.win
+      TURN_SECRET: ${TURN_SECRET:?run deploy/deploy.sh}
+    volumes:
+      - ./turn-credentials.mjs:/app/turn-credentials.mjs:ro
+    command: ["node", "/app/turn-credentials.mjs"]
+
+  coturn:
+    image: coturn/coturn
+    restart: unless-stopped
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "49160-49200:49160-49200/udp"
+    command:
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:?run deploy/deploy.sh}
+      - --realm=fight.tactiq.win
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --external-ip=194.163.129.216
+      - --fingerprint
+      # Relay must never reach the VPS's own network.
+      - --no-multicast-peers
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
 
 volumes:
   caddy-data:

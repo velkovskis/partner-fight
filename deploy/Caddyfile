@@ -1,6 +1,15 @@
 # fight.tactiq.win: Caddy gets and renews the certificate itself (ports 80 and 443).
 fight.tactiq.win {
 	encode zstd gzip
-	root * /srv
-	file_server
+	# PeerJS signaling (the server mounts itself at /peerjs, so no prefix stripping).
+	handle /peerjs* {
+		reverse_proxy peer:9000
+	}
+	handle /turn-credentials {
+		reverse_proxy turn-credentials:8080
+	}
+	handle {
+		root * /srv
+		file_server
+	}
 }
