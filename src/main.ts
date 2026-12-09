@@ -57,12 +57,12 @@ const draw = () => {
   drawProjectiles(ctx, state)
   drawEffects(ctx)
   ctx.restore()
-  drawHud(ctx, state)
+  if (menu.hidden) drawHud(ctx, state) // the main menu shows only the Stage and idle Fighters behind it
 }
 
 // Wall-clock only drives how many fixed 60 Hz ticks to run; it never enters the sim.
 const params = new URLSearchParams(location.search)
-const local = params.has('local')
+let local = params.has('local')
 let notice = '' // online status screen; empty while a Match is running
 let lockstep: Lockstep | undefined
 const share = document.getElementById('share') as HTMLInputElement
@@ -77,7 +77,19 @@ const startOnline = () => {
   s.onRx = () => { if (document.hidden) while (lockstep?.advance(() => held[0] | held[1])) adopt(lockstep.match) }
   s.onLost = () => { lockstep = undefined; state = createMatch(); notice = 'Connection lost'; params.delete('room'); share.hidden = true; setTimeout(startOnline, 2000) }
 }
-if (!local) startOnline()
+
+// Main menu opens the game; `?local` and an invite link (`?room=`) skip straight in.
+const menu = document.getElementById('menu')!
+const menuButtons = [...menu.querySelectorAll('button')]
+if (!local && !params.has('room')) { menu.hidden = false; menuButtons[0]!.focus() }
+else if (!local) startOnline()
+document.getElementById('play-online')!.addEventListener('click', () => { menu.hidden = true; startOnline() })
+document.getElementById('play-local')!.addEventListener('click', () => { menu.hidden = true; local = true; state = createMatch(); vsUntil = performance.now() + VS_MS })
+menu.addEventListener('keydown', (e) => { // up/down (either key set) moves between the buttons
+  const d = ({ ArrowDown: 1, KeyS: 1, ArrowUp: -1, KeyW: -1 } as Record<string, number>)[e.code]
+  const i = menuButtons.indexOf(document.activeElement as HTMLButtonElement)
+  if (d && i >= 0) menuButtons[(i + d + menuButtons.length) % menuButtons.length]!.focus()
+})
 
 // Every state change goes through here so sound/FX see it and a new Match (rematch) brings the versus screen back.
 const adopt = (next: Match) => {

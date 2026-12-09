@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BLOCK, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, step, type Match } from './sim/sim'
-import { SKINS, pose } from './skins'
+import { BLOCK, DASH_FRAMES, DOWN, KICK, KNOCKDOWN_FRAMES, LEFT, PUNCH, RIGHT, SPECIAL, UP, createMatch, hitbox, step, type Input, type Match } from './sim/sim'
+import { SKINS, pose, type Skin } from './skins'
 
 const duel = (gap = 40) => {
   const s = createMatch()
@@ -10,9 +10,13 @@ const duel = (gap = 40) => {
 }
 
 describe.each(SKINS)('Skin %#', (skin) => {
-  it.each([[PUNCH, skin.punch], [KICK, skin.kick]] as const)('shows the reaching frames exactly while the hitbox is live (attack %i)', (btn, a) => {
-    let s: Match = duel(300) // out of range: nothing is hit, the whole swing plays
-    s = step(s, btn, 0)
+  // [art, how to start it] for P1 facing right, out of range so nothing is hit and the whole swing plays
+  const attacks: [keyof Skin, Input[]][] = [
+    ['punch', [PUNCH]], ['kick', [KICK]], ['hook', [LEFT | PUNCH]], ['lunge', [RIGHT | PUNCH]], ['spinKick', [RIGHT | KICK]], ['jumpKick', [UP, KICK]],
+  ]
+  it.each(attacks)('shows the reaching frames exactly while the hitbox is live (%s)', (art, presses) => {
+    const a = skin[art] as Skin['punch']
+    let s: Match = presses.reduce((m, i) => step(m, i, 0), duel(300))
     const cols = new Set<number>()
     for (let t = 0; t < 40 && s.fighters[0].attack; t++) {
       const p = pose(skin, s.fighters[0], 0, s)
@@ -21,6 +25,17 @@ describe.each(SKINS)('Skin %#', (skin) => {
       s = step(s, 0, 0)
     }
     expect(cols.size).toBeGreaterThan(0)
+  })
+
+  it('shows the run while dashing, then falls and gets up after a knockdown', () => {
+    const d = step(duel(300), BLOCK | RIGHT, 0)
+    expect(d.fighters[0].dash).toBe(DASH_FRAMES)
+    expect(pose(skin, d.fighters[0], 0, d).row).toBe(skin.run.row)
+    const k = duel(300)
+    k.fighters[0].down = KNOCKDOWN_FRAMES
+    expect(pose(skin, k.fighters[0], 0, k)).toMatchObject({ row: skin.knockdown.row, col: skin.knockdown.frames[0] })
+    k.fighters[0].down = 1
+    expect(pose(skin, k.fighters[0], 0, k)).toMatchObject({ row: skin.getUp.row, col: skin.getUp.frames.at(-1) })
   })
 
   it('shows hit, block, KO, crouch and jump poses from sim state', () => {
