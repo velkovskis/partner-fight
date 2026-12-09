@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NochOUT!</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
 <style>html,body{margin:0;height:100%;background:#111}body{display:grid;place-items:center}canvas{display:block;width:100vw;height:min(100vh,calc(100vw * 9 / 16));image-rendering:pixelated}#share{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(560px,90vw);padding:6px;font:14px monospace;text-align:center}#share[hidden]{display:none}
 #menu{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:linear-gradient(rgba(8,10,18,.45),rgba(8,10,18,.8)),url(assets/menu/foreground.png) 0 0/auto 100% repeat-x,url(assets/menu/back-buildings.png) 0 0/auto 100% repeat-x,url(assets/menu/far-buildings.png) 0 0/auto 100% repeat-x #052c46;image-rendering:pixelated;animation:pan 120s linear infinite;font:bold 16px monospace;color:#fff;text-align:center}#menu[hidden]{display:none}
 /* Each layer slides a whole number of its own tiles per loop (tile width = height × 352/192 near, 256/192 behind), so the pan repeats without a jump. */
