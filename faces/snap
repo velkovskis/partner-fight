@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Snap a generated image to a clean, palette-locked Portrait.
+
+  faces/snap IN.png [-o OUT.png] [--size 48] [--colors 16] [--palette P.png] [--box]
+
+Writes OUT.png (default IN-portrait.png, <=size px, transparent background) and
+OUT-x8.png, an 8x nearest-neighbour preview for picking. Needs only Pillow.
+Palette: --palette image's colours, else faces/style/palette.png if present
+(made by faces/style-ref), else an adaptive --colors palette from the image.
+"""
+import argparse
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+HERE = Path(__file__).resolve().parent
+BG_TOLERANCE = 40  # summed |dr|+|dg|+|db| from the corner colour that still counts as background
+
+
+def remove_background(im):
+    """Make the border-connected region matching the corner colour transparent."""
+    if im.getchannel("A").getextrema()[0] < 255:
+        return im  # already has transparency
+    rgb = im.convert("RGB")
+    w, h = rgb.size
+    ref = rgb.getpixel((0, 0))
+    key = (255, 0, 255)
+    for seed in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        if sum(abs(a - b) for a, b in zip(rgb.getpixel(seed), ref)) <= BG_TOLERANCE:
+            ImageDraw.floodfill(rgb, seed, key, thresh=BG_TOLERANCE)
+    out = im.copy()
+    px, mask = rgb.load(), out.load()
+    for y in range(h):
+        for x in range(w):
+            if px[x, y] == key:
+                mask[x, y] = (0, 0, 0, 0)
+    return out
+
+
+def palette_image(rgb, palette, colors):
+    if palette is None and (HERE / "style" / "palette.png").exists():
+        palette = HERE / "style" / "palette.png"
+    if palette:
+        src = Image.open(palette).convert("RGBA")
+        cols = sorted({c[:3] for c in src.getdata() if c[3] == 255})
+        pal = Image.new("P", (1, 1))
+        flat = [v for c in cols for v in c]
+        pal.putpalette(flat + flat[-3:] * (256 - len(cols)))
+        return pal
+    return rgb.quantize(colors, method=Image.Quantize.MEDIANCUT)
+
+
+def snap(src, size=48, colors=16, palette=None, resample=Image.NEAREST):
+    im = remove_background(Image.open(src).convert("RGBA"))
+    bbox = im.getchannel("A").point(lambda a: 255 if a else 0).getbbox()
+    im = im.crop(bbox) if bbox else im
+    scale = size / max(im.size)
+    small = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), resample)
+    alpha = small.getchannel("A").point(lambda a: 255 if a >= 128 else 0)
+    rgb = small.convert("RGB")
+    locked = rgb.quantize(palette=palette_image(rgb, palette, colors), dither=Image.Dither.NONE).convert("RGBA")
+    locked.putalpha(alpha)
+    return locked
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("input")
+    ap.add_argument("-o", "--out")
+    ap.add_argument("--size", type=int, default=48)
+    ap.add_argument("--colors", type=int, default=16)
+    ap.add_argument("--palette")
+    ap.add_argument("--box", action="store_true", help="box-average instead of nearest-neighbour downscale")
+    a = ap.parse_args()
+    out = Path(a.out) if a.out else Path(a.input).with_name(Path(a.input).stem + "-portrait.png")
+    img = snap(a.input, a.size, a.colors, a.palette, Image.BOX if a.box else Image.NEAREST)
+    img.save(out)
+    prev = out.with_name(out.stem + "-x8.png")
+    img.resize((img.width * 8, img.height * 8), Image.NEAREST).save(prev)
+    print(out, prev, img.size)
+
+
+if __name__ == "__main__":
+    main()
