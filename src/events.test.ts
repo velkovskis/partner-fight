@@ -25,17 +25,17 @@ describe('observe', () => {
     expect(watch(createMatch(), 30, RIGHT, LEFT).out).toEqual([])
   })
 
-  it('reports the Special Move throw once, at the thrower', () => {
+  it('reports the Special Move once, at the thrower', () => {
     const { out } = watch(createMatch(), 30, SPECIAL, 0)
-    expect(out.map((e) => e.kind)).toEqual(['throw'])
-    expect(out[0]!.player).toBe(0)
+    expect(out.map((e) => e.kind)).toEqual(['special'])
+    expect(out[0]!.fighter).toBe(0)
   })
 
   it('names the attack that landed, once, on the victim', () => {
     for (const [i, source] of [[PUNCH, 'punch'], [KICK, 'kick']] as const) {
       const { out } = tap(duel(), i)
       expect(out).toHaveLength(1)
-      expect(out[0]).toMatchObject({ kind: 'hit', source, player: 1 })
+      expect(out[0]).toMatchObject({ kind: 'hit', source, fighter: 1 })
       expect(out[0]!.x).toBeGreaterThan(300)
       expect(out[0]!.y).toBeLessThan(STAND_H)
     }
@@ -49,8 +49,16 @@ describe('observe', () => {
 
   it('reports a projectile landing as a special hit', () => {
     const { out } = watch(createMatch(), 90, SPECIAL, 0)
-    expect(out.map((e) => e.kind)).toEqual(['throw', 'hit'])
-    expect(out[1]).toMatchObject({ source: 'special', player: 1 })
+    expect(out.map((e) => e.kind)).toEqual(['special', 'hit'])
+    expect(out[1]).toMatchObject({ source: 'special', fighter: 1 })
+  })
+
+  it('names a projectile as special even while its owner is mid-punch', () => {
+    let s = watch(createMatch(), 1, SPECIAL, 0).s
+    s = watch(s, 35, 0, 0).s
+    const { out } = watch(s, 21, PUNCH, 0) // the whiffed punch is still active when the orb lands
+    expect(out.map((e) => e.kind)).toEqual(['hit'])
+    expect(out[0]).toMatchObject({ source: 'special', fighter: 1 })
   })
 
   it('reports KO along with the hit that caused it', () => {

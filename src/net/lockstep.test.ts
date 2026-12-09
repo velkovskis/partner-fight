@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Lockstep, inputDelay, type Msg } from './lockstep'
+import { Lockstep, MAX_DELAY, inputDelay, parseMsg, type Msg } from './lockstep'
 import { createMatch, hashState, step, LEFT, PUNCH, RIGHT } from '../sim/sim'
 
 // Fake transport: messages sit in a queue until the test delivers them.
@@ -21,7 +21,30 @@ describe('inputDelay', () => {
   })
 })
 
+describe('inputDelay bounds', () => {
+  it('never exceeds what a joiner accepts', () => expect(inputDelay(5000)).toBe(MAX_DELAY))
+})
+
+describe('parseMsg', () => {
+  it('accepts well-formed messages', () => {
+    for (const m of [{ t: 'input', tick: 3, input: 80 }, { t: 'sum', tick: 60, hash: 4e9 }, { t: 'ping', id: -1 }, { t: 'pong', id: 2 }, { t: 'delay', frames: 4 }])
+      expect(parseMsg(m)).toEqual(m)
+  })
+  it('rejects malformed ones', () => {
+    for (const m of [null, 'x', 5, {}, { t: 'input', tick: 1.5, input: 0 }, { t: 'input', tick: -1, input: 0 }, { t: 'input', tick: 1, input: 'a' }, { t: 'input', tick: 1, input: 1e9 },
+      { t: 'sum', tick: 60 }, { t: 'ping', id: 'x' }, { t: 'delay', frames: 0 }, { t: 'delay', frames: 1e9 }, { t: 'delay', frames: 2.5 }, { t: 'nope' }])
+      expect(parseMsg(m)).toBeNull()
+  })
+})
+
 describe('Lockstep', () => {
+  it('exposes the inputs of the tick it last stepped, per Player', () => {
+    const { a, b, flush } = pair(1)
+    for (let i = 0; i < 6; i++) { a.advance(() => RIGHT); b.advance(() => LEFT); flush() }
+    expect(a.inputs).toEqual([RIGHT, LEFT])
+    expect(b.inputs).toEqual([RIGHT, LEFT])
+  })
+
   it('stalls until the remote input arrives, then matches a direct sim fed delayed inputs', () => {
     const delay = 3
     const { a, b, flush } = pair(delay)

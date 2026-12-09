@@ -4,7 +4,7 @@ One **Portrait** per **Player**, in the style of the Pozac **Fighters** (ADR 000
 raw AI output go in `faces/photos/` and `faces/raw/` (gitignored; the repo is public, never commit them).
 
 ## Before you start
-1. `faces/style-ref` (needs the Pozac packs in `assets/vendor/pozac`) writes `faces/style/`:
+1. `faces/style-ref` (needs the recoloured Skins: run `npm run skins` first) writes `faces/style/`:
    `stefan-head-x8.png`, `noche-head-x8.png`, `palette.png`. These are Pozac-derived: never commit.
 2. Outfit colours (spec "Looks") are already filled into the per-Player prompts below.
 
@@ -37,8 +37,8 @@ regenerate until the face reads at small size. Save the winner to `faces/raw/<na
 ```
 faces/snap faces/raw/stefan.png -o faces/stefan.png   # -> stefan.png (<=48px, palette-locked, transparent) + stefan-x8.png preview
 ```
-Options: `--size 48`, `--colors 16` (used only when no palette is found), `--palette FILE`, `--box`
-(average instead of nearest-neighbour; try it if nearest looks noisy). With `faces/style/palette.png`
-present, colours are locked to the Pozac palette; otherwise an adaptive palette is built from the
+Options: `--size 48`, `--colors 16` (used only when no palette is found), `--palette FILE`.
+With `faces/style/palette.png`
+present, colours are locked to the Skins' palette; otherwise an adaptive palette is built from the
 image. Compare the `-x8.png` previews, pick one, then hand-clean the 48x48 PNG in any pixel editor.
 Test: `python3 -m unittest faces/test_snap.py`.

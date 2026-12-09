@@ -9,7 +9,7 @@ const duel = (gap = 40) => {
   return s
 }
 
-describe.each(SKINS)('$name Skin', (skin) => {
+describe.each(SKINS)('Skin %#', (skin) => {
   it.each([[PUNCH, skin.punch], [KICK, skin.kick]] as const)('shows the reaching frames exactly while the hitbox is live (attack %i)', (btn, a) => {
     let s: Match = duel(300) // out of range: nothing is hit, the whole swing plays
     s = step(s, btn, 0)

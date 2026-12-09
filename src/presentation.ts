@@ -9,16 +9,16 @@ import kickSfx from '../assets/sfx/kick.mp3'
 import blockSfx from '../assets/sfx/block.wav'
 import specialSfx from '../assets/sfx/special.wav'
 import koSfx from '../assets/sfx/ko.wav'
-import { PROJECTILE_SIZE, projectileBox, type Match } from './sim/sim'
+import { COOLDOWN_FRAMES, MAX_HP, MATCH_END_FRAMES, PROJECTILE_SIZE, ROUNDS_TO_WIN, STAGE_W, projectileBox, type Match, type Side } from './sim/sim'
 import type { Fx } from './events'
 
 export const W = 640, H = 360, GROUND = 320
 export const NAMES = ['Stefan', 'Noche'] as const
 // Special Move colours: magenta and cyan stand out from Stefan's blonde/blue jeans and Noche's orange jacket/green skirt, and from each other.
-export const PLAYER_COLOURS = ['#ff3ec8', '#2de2e6'] as const
+export const FIGHTER_COLOURS = ['#ff3ec8', '#2de2e6'] as const
 const BLOCK_SPARK = '#9ad8ff', HIT_SPARK = '#ffe14d'
 
-const load = (src: string) => Object.assign(new Image(), { src })
+export const load = (src: string) => Object.assign(new Image(), { src })
 const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0
 const back = load(backUrl), floor = load(floorUrl), orb = load(orbUrl), sparks = load(sparksUrl)
 
@@ -47,15 +47,15 @@ const sfx = Object.fromEntries(Object.entries({ punch: punchSfx, kick: kickSfx, 
 const play = (k: string, volume = 0.6) => { const a = sfx[k]!.cloneNode() as HTMLAudioElement; a.volume = volume; a.play().catch(() => {}) } // blocked until the first key press; fine
 
 const SPARK_MS = 360
-const live: { x: number; y: number; at: number; colour: string }[] = []
+const activeSparks: { x: number; y: number; at: number; colour: string }[] = []
 
 /** Play the sound and spawn the impact spark for each event. */
-export const handle = (events: Fx[], now = performance.now()) => {
+export const playEvents = (events: Fx[], now = performance.now()) => {
   for (const e of events) {
-    if (e.kind === 'throw') play('special', 0.4)
+    if (e.kind === 'special') play('special', 0.4)
     else if (e.kind === 'ko') play('ko')
-    else if (e.kind === 'block') { play('block'); live.push({ x: e.x, y: e.y, at: now, colour: BLOCK_SPARK }) }
-    else { play(e.source === 'punch' ? 'punch' : 'kick'); live.push({ x: e.x, y: e.y, at: now, colour: HIT_SPARK }) }
+    else if (e.kind === 'block') { play('block'); activeSparks.push({ x: e.x, y: e.y, at: now, colour: BLOCK_SPARK }) }
+    else { play(e.source === 'punch' ? 'punch' : 'kick'); activeSparks.push({ x: e.x, y: e.y, at: now, colour: HIT_SPARK }) }
   }
 }
 
@@ -76,35 +76,35 @@ export const drawProjectiles = (ctx: CanvasRenderingContext2D, m: Match) => {
   const frame = (m.tick >> 2) % 6, size = PROJECTILE_SIZE * 2
   for (const p of m.projectiles) {
     const b = projectileBox(p)
-    ctx.drawImage(tinted(orb, PLAYER_COLOURS[p.owner]), frame * 16, 0, 16, 16, (b.x0 + b.x1) / 2 - size / 2, GROUND - (b.y0 + b.y1) / 2 - size / 2, size, size)
+    ctx.drawImage(tinted(orb, FIGHTER_COLOURS[p.owner]), frame * 16, 0, 16, 16, (b.x0 + b.x1) / 2 - size / 2, GROUND - (b.y0 + b.y1) / 2 - size / 2, size, size)
   }
 }
 
 export const drawSparks = (ctx: CanvasRenderingContext2D, now = performance.now()) => {
-  for (let i = live.length - 1; i >= 0; i--) {
-    const s = live[i]!, f = Math.floor(((now - s.at) / SPARK_MS) * 6)
-    if (f >= 6) { live.splice(i, 1); continue }
+  for (let i = activeSparks.length - 1; i >= 0; i--) {
+    const s = activeSparks[i]!, f = Math.floor(((now - s.at) / SPARK_MS) * 6)
+    if (f >= 6) { activeSparks.splice(i, 1); continue }
     if (ready(sparks)) ctx.drawImage(tinted(sparks, s.colour), f * 16, 0, 16, 16, s.x - 48, GROUND - s.y - 48, 96, 96)
   }
 }
 
 // ---- Portraits
 /** A Player's Portrait in a `size` square at (x, y), or a placeholder until #10 delivers the picture. */
-export const drawPortrait = (ctx: CanvasRenderingContext2D, n: 0 | 1, x: number, y: number, size: number) => {
+export const drawPortrait = (ctx: CanvasRenderingContext2D, n: Side, x: number, y: number, size: number) => {
   const p = portraits[n]
   ctx.fillStyle = '#1a1f2e'; ctx.fillRect(x, y, size, size)
   if (p && ready(p)) ctx.drawImage(p, x, y, size, size)
   else {
-    ctx.fillStyle = PLAYER_COLOURS[n]; ctx.globalAlpha = 0.35
+    ctx.save(); ctx.fillStyle = FIGHTER_COLOURS[n]; ctx.globalAlpha *= 0.35
     ctx.beginPath(); ctx.arc(x + size / 2, y + size * 0.4, size * 0.22, 0, 7); ctx.fill()
     ctx.fillRect(x + size * 0.2, y + size * 0.7, size * 0.6, size * 0.3)
-    ctx.globalAlpha = 1
+    ctx.restore()
     ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(size / 2.5)}px monospace`; ctx.textAlign = 'center'; ctx.fillText(NAMES[n][0]!, x + size / 2, y + size * 0.55)
   }
-  ctx.lineWidth = 2; ctx.strokeStyle = PLAYER_COLOURS[n]; ctx.strokeRect(x, y, size, size)
+  ctx.lineWidth = 2; ctx.strokeStyle = FIGHTER_COLOURS[n]; ctx.strokeRect(x, y, size, size)
 }
 
-const text = (ctx: CanvasRenderingContext2D, t: string, x: number, y: number, size: number, align: CanvasTextAlign = 'center') => {
+export const text = (ctx: CanvasRenderingContext2D, t: string, x: number, y: number, size: number, align: CanvasTextAlign = 'center') => {
   ctx.fillStyle = '#fff'; ctx.font = `bold ${size}px monospace`; ctx.textAlign = align; ctx.fillText(t, x, y)
 }
 
@@ -119,12 +119,31 @@ export const drawVs = (ctx: CanvasRenderingContext2D) => {
   text(ctx, NAMES[1], W - 60 - size / 2, y + size + 34, 24)
 }
 
-/** The Match-over overlay: the winner's Portrait and the rematch prompt. */
+/** The Match-over overlay: both Portraits (the winner large, the other dimmed) and the rematch prompt. */
 export const drawWin = (ctx: CanvasRenderingContext2D, m: Match) => {
-  const w = m.wins[0] > m.wins[1] ? 0 : 1
+  const w: Side = m.wins[0] > m.wins[1] ? 0 : 1
   ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(0, 0, W, H)
-  drawPortrait(ctx, w, W / 2 - 70, 40, 140)
+  drawPortrait(ctx, w, W / 2 - 170, 40, 140)
+  ctx.globalAlpha = 0.5; drawPortrait(ctx, w ? 0 : 1, W / 2 + 40, 90, 90); ctx.globalAlpha = 1
   text(ctx, `${NAMES[w]} wins the Match`, W / 2, 230, 36)
   text(ctx, 'Rematch: both Players press punch', W / 2, 270, 20)
   text(ctx, `${m.rematch.filter(Boolean).length}/2 ready`, W / 2, 300, 20)
+}
+
+/** Health, Cooldown and Round-win bars with each Fighter's Portrait and name. */
+export const drawHud = (ctx: CanvasRenderingContext2D, m: Match) => {
+  m.fighters.forEach((f, n) => {
+    const w = 220, x = n === 0 ? 76 : STAGE_W - 76 - w
+    drawPortrait(ctx, n as Side, n === 0 ? 12 : STAGE_W - 12 - 56, 12, 56)
+    ctx.fillStyle = '#400'; ctx.fillRect(x, 30, w, 18)
+    const fill = (w * f.hp) / MAX_HP
+    ctx.fillStyle = '#e33'; ctx.fillRect(n === 0 ? x : x + w - fill, 30, fill, 18)
+    text(ctx, NAMES[n]!, n === 0 ? x : x + w, 24, 16, n === 0 ? 'left' : 'right')
+    const cd = (w * (COOLDOWN_FRAMES - f.cooldown)) / COOLDOWN_FRAMES // Cooldown bar: full = Special Move ready
+    ctx.fillStyle = '#334'; ctx.fillRect(x, 70, w, 6)
+    ctx.fillStyle = f.cooldown === 0 ? '#6f6' : '#68a'; ctx.fillRect(n === 0 ? x : x + w - cd, 70, cd, 6)
+    for (let r = 0; r < ROUNDS_TO_WIN; r++) { ctx.fillStyle = r < m.wins[n]! ? '#fc0' : '#555'; ctx.fillRect(n === 0 ? x + r * 16 : x + w - 12 - r * 16, 54, 12, 12) }
+  })
+  if (m.phase === 'roundOver') text(ctx, 'KO!', W / 2, 150, 64)
+  if (m.phase === 'matchOver' && m.timer >= MATCH_END_FRAMES) drawWin(ctx, m)
 }

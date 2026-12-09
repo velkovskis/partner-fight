@@ -48,6 +48,10 @@ services:
       - --max-port=49200
       - --external-ip=194.163.129.216
       - --fingerprint
+      # Two Players need one relayed allocation each: refuse TCP relaying and cap what any one credential or the server can take.
+      - --no-tcp-relay
+      - --user-quota=4
+      - --total-quota=20
       # Relay must never reach the VPS's own network.
       - --no-multicast-peers
       - --denied-peer-ip=0.0.0.0-0.255.255.255

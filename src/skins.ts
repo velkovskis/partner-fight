@@ -8,7 +8,6 @@ export const SCALE = 2 // integer scale, nearest-neighbour
 type Frames = { row: number; frames: readonly number[] }
 type Attack = { row: number; startup: readonly number[]; active: readonly number[]; recovery: readonly number[] }
 export type Skin = {
-  name: 'stefan' | 'noche'
   foot: number // sheet row just below the feet, so every frame stands on the ground line
   idle: Frames; walk: Frames; jump: Frames; crouch: Frames; block: Frames; hit: Frames; knockdown: Frames
   punch: Attack; kick: Attack
@@ -16,7 +15,7 @@ export type Skin = {
 }
 
 export const STEFAN: Skin = {
-  name: 'stefan', foot: 94,
+  foot: 94,
   idle: { row: 0, frames: [0, 1, 2, 3, 4, 5, 6, 7] },
   walk: { row: 10, frames: [0, 1, 2, 3, 4, 5, 6, 7] },
   jump: { row: 5, frames: [0, 1, 2, 3] },
@@ -30,7 +29,7 @@ export const STEFAN: Skin = {
 }
 
 export const NOCHE: Skin = {
-  name: 'noche', foot: 95,
+  foot: 95,
   idle: { row: 0, frames: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
   walk: { row: 10, frames: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] },
   jump: { row: 8, frames: [0, 1, 2] },
@@ -54,7 +53,7 @@ const spread = (frames: readonly number[], i: number, n: number) => frames[Math.
 const cycle = (a: Frames, tick: number, every: number): Pose => ({ row: a.row, col: a.frames[Math.floor(tick / every) % a.frames.length]! })
 const pick = (a: Frames, i: number, n: number): Pose => ({ row: a.row, col: spread(a.frames, i, n) })
 
-/** The sprite frame for a Fighter this tick. `held` is that Player's input (walk and Block show before the sim moves). */
+/** The sprite frame for a Fighter this tick. `held` is that Player's input on the last stepped tick (walk and Block show before the sim moves). */
 export const pose = (skin: Skin, f: Fighter, held: Input, m: Match): Pose => {
   if (f.hp === 0) return pick(skin.knockdown, Math.min(m.timer, 47), 48) // KO: topple over the first 48 ticks, then stay down
   if (f.stun > 0) return f.blocked ? pick(skin.block, BLOCKSTUN - f.stun, BLOCKSTUN) : pick(skin.hit, HITSTUN - f.stun, HITSTUN)
