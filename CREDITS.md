@@ -18,8 +18,9 @@ No frame of either body is AI-generated; the only edits are colour swaps and Noc
 | Asset | Used for | Source | Licence |
 | --- | --- | --- | --- |
 | **SpritePilot**, Magic & Projectiles pack: `fireball-32px_strip8.png` (`assets/fx/fireball.png`), `ice-shard-32px_strip8.png` (`assets/fx/ice-shard.png`) | Stefan's and Noche's Special Move projectiles | https://spritepilot.com/free-game-assets/magic | CC0 |
-| **SpritePilot**, Combat Effects pack: `muzzle-flash-32px_strip5.png` (`assets/fx/cast-flash.png`), `critical-hit-32px_strip8.png` (`assets/fx/special-hit.png`) | Special Move cast flash and impact (red/blue swapped at runtime for Noche) | https://spritepilot.com/free-game-assets/combat | CC0 |
-| **DevWizard**, "Pixel Art Spells": `Black And White Sparks.png` (`assets/fx/sparks.png`) | Punch/kick hit and Block impact spark, tinted at runtime | https://opengameart.org/content/pixel-art-spells | CC0 |
+| **SpritePilot**, Combat Effects pack: `muzzle-flash-32px_strip5.png` (`assets/fx/cast-flash.png`), `critical-hit-32px_strip8.png` (`assets/fx/special-hit.png`), `parry-flash-32px_strip7.png` (`assets/fx/block.png`) | Special Move cast flash and impact (red/blue swapped at runtime for Noche), Block flash | https://spritepilot.com/free-game-assets/combat | CC0 |
+| **nerijs**, PVFX Foundry 1.3.0: `effects/impacts/punch-hit/lit/grid/sprite-sheet.png`, laid out as one row (`assets/fx/punch-hit.png`) | Punch hit | https://nerijs.itch.io/pvfx-foundry | CC0 |
+| **cs5475**, Free Pixel Effects: `hit-sparks/hit-spark-32-b.png` (`assets/fx/kick-hit.png`) | Kick hit | https://cs5475.itch.io/free-pixel-effects | CC0 |
 
 ## Stage (CC0)
 

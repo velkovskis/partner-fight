@@ -7,7 +7,7 @@ export type Fx = {
   source?: 'punch' | 'kick' | 'special' // what hit (kind 'hit')
   fighter: Side // thrower, or the Fighter that was hit / KO'd
   x: number; y: number // stage coordinates (y up from the ground) of the event; for 'special', the throwing hand
-  dir?: 1 | -1 // 'special': the way the throw faces
+  dir: 1 | -1 // the way `fighter` faces
 }
 
 const CHEST = STAND_H * 0.65
@@ -25,12 +25,12 @@ export const observe = (prev: Match, next: Match): Fx[] => {
     const a = prev.fighters[n], b = next.fighters[n], foeSide: Side = n ? 0 : 1, foe = prev.fighters[foeSide]
     if (b.cooldown > a.cooldown) out.push({ kind: 'special', fighter: n, x: b.x + b.facing * BODY_HALF_W, y: b.y + PROJECTILE_Y + (PROJECTILE_SIZE >> 1), dir: b.facing })
     if (b.stun > a.stun) {
-      const x = b.x - b.facing * BODY_HALF_W, y = b.y + CHEST
+      const x = b.x + b.facing * BODY_HALF_W, y = b.y + CHEST // the front of the Fighter that was hit
       const source = foe.attack && !projectileLanded(prev, next, foeSide) ? (foe.attack === PUNCH ? 'punch' : 'kick') : 'special'
-      if (b.blocked) out.push({ kind: 'block', fighter: n, x, y })
-      else out.push({ kind: 'hit', source, fighter: n, x, y })
+      if (b.blocked) out.push({ kind: 'block', fighter: n, x, y, dir: b.facing })
+      else out.push({ kind: 'hit', source, fighter: n, x, y, dir: b.facing })
     }
-    if (a.hp > 0 && b.hp === 0) out.push({ kind: 'ko', fighter: n, x: b.x, y: b.y + CHEST })
+    if (a.hp > 0 && b.hp === 0) out.push({ kind: 'ko', fighter: n, x: b.x, y: b.y + CHEST, dir: b.facing })
   }
   return out
 }

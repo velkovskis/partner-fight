@@ -2,11 +2,13 @@
 // Everything here only reads sim state (or events derived from it by `observe`); it never feeds back into the sim.
 import backUrl from '../assets/stage/back.png'
 import floorUrl from '../assets/stage/floor.png'
-import sparksUrl from '../assets/fx/sparks.png'
 import fireballUrl from '../assets/fx/fireball.png'
 import iceShardUrl from '../assets/fx/ice-shard.png'
 import castUrl from '../assets/fx/cast-flash.png'
 import burstUrl from '../assets/fx/special-hit.png'
+import punchHitUrl from '../assets/fx/punch-hit.png'
+import kickHitUrl from '../assets/fx/kick-hit.png'
+import blockUrl from '../assets/fx/block.png'
 import punchSfx from '../assets/sfx/punch.mp3'
 import kickSfx from '../assets/sfx/kick.mp3'
 import blockSfx from '../assets/sfx/block.wav'
@@ -19,40 +21,32 @@ export const W = 640, H = 360, GROUND = 320
 export const NAMES = ['Stefan', 'Noche'] as const
 // Fighter colours (Portrait frames): magenta and cyan stand out from Stefan's blonde/blue jeans and Noche's orange jacket/green skirt.
 export const FIGHTER_COLOURS = ['#ff3ec8', '#2de2e6'] as const
-const BLOCK_SPARK = '#9ad8ff', HIT_SPARK = '#ffe14d'
 
 export const load = (src: string) => Object.assign(new Image(), { src })
 const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0
-const back = load(backUrl), floor = load(floorUrl), sparks = load(sparksUrl)
+const back = load(backUrl), floor = load(floorUrl)
 // Special Move art (SpritePilot, CC0): 32px strips facing right. Stefan throws fire, Noche ice.
 const SPECIAL_ART = [load(fireballUrl), load(iceShardUrl)] as const
-const cast = load(castUrl), burst = load(burstUrl)
 const FX_CELL = 32, FX_SCALE = 2 // same pixel size as the Fighters
 const HEAD = 7 // source px from frame centre to the projectile's head, which sits on the hitbox
+
+// One-shot effect sheets: `frames` cells of w×h side by side, drawn facing right; (ax, ay) is the source pixel put on the event point.
+type Sheet = { img: HTMLImageElement; w: number; h: number; frames: number; ms: number; ax: number; ay: number }
+const sheet = (url: string, w: number, h: number, frames: number, ms: number, ax = w / 2, ay = h / 2): Sheet => ({ img: load(url), w, h, frames, ms, ax, ay })
+const CAST = sheet(castUrl, 32, 32, 5, 250, 3, 16) // the flash starts at the left of its frame: on the hand
+const SPECIAL_HIT = sheet(burstUrl, 32, 32, 8, 530)
+const PUNCH_HIT = sheet(punchHitUrl, 48, 40, 11, 660, 17, 21) // sprays right from its pivot
+const KICK_HIT = sheet(kickHitUrl, 32, 32, 8, 530)
+const BLOCK_HIT = sheet(blockUrl, 32, 32, 7, 390) // shield arc on the left, sparks thrown right
 
 // Portraits are dropped into assets/portraits/{stefan,noche}.png (#10); until then a placeholder is drawn.
 const portraitFiles = import.meta.glob<string>('../assets/portraits/*.png', { eager: true, query: '?url', import: 'default' })
 const portraits = NAMES.map((n) => { const u = portraitFiles[`../assets/portraits/${n.toLowerCase()}.png`]; return u ? load(u) : null })
 
-const tints = new Map<string, HTMLCanvasElement>()
-/** The black-and-white sheet multiplied by `colour` (the art is meant to be coloured in-engine). */
-const tinted = (sheet: HTMLImageElement, colour: string) => {
-  const key = sheet.src + colour
-  let c = tints.get(key)
-  if (!c) {
-    c = Object.assign(document.createElement('canvas'), { width: sheet.naturalWidth, height: sheet.naturalHeight })
-    const g = c.getContext('2d')!
-    g.drawImage(sheet, 0, 0)
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = colour; g.fillRect(0, 0, c.width, c.height)
-    g.globalCompositeOperation = 'destination-in'; g.drawImage(sheet, 0, 0)
-    tints.set(key, c)
-  }
-  return c
-}
+const icedSheets = new Map<HTMLImageElement, HTMLCanvasElement>()
 /** A fire-coloured sheet with red and blue swapped, so Noche's cast flash and impact match her ice. */
 const iced = (sheet: HTMLImageElement) => {
-  const key = sheet.src + ':ice'
-  let c = tints.get(key)
+  let c = icedSheets.get(sheet)
   if (!c) {
     c = Object.assign(document.createElement('canvas'), { width: sheet.naturalWidth, height: sheet.naturalHeight })
     const g = c.getContext('2d')!
@@ -60,7 +54,7 @@ const iced = (sheet: HTMLImageElement) => {
     const img = g.getImageData(0, 0, c.width, c.height), d = img.data
     for (let i = 0; i < d.length; i += 4) { const r = d[i]!; d[i] = d[i + 2]!; d[i + 2] = r }
     g.putImageData(img, 0, 0)
-    tints.set(key, c)
+    icedSheets.set(sheet, c)
   }
   return c
 }
@@ -69,27 +63,21 @@ const iced = (sheet: HTMLImageElement) => {
 const sfx = Object.fromEntries(Object.entries({ punch: punchSfx, kick: kickSfx, block: blockSfx, special: specialSfx, ko: koSfx }).map(([k, u]) => [k, Object.assign(new Audio(u), { preload: 'auto' })]))
 const play = (k: string, volume = 0.6) => { const a = sfx[k]!.cloneNode() as HTMLAudioElement; a.volume = volume; a.play().catch(() => {}) } // blocked until the first key press; fine
 
-// One-shot animations (impact sparks, cast flashes, Special Move hits), timed by wall clock: presentation only.
-type Effect = { art: () => CanvasImageSource | undefined; cell: number; frames: number; ms: number; scale: number; x: number; y: number; dir: 1 | -1; at: number }
+// One-shot animations (hit, Block, cast flash, Special Move hit), timed by wall clock: presentation only.
+type Effect = { sheet: Sheet; ice: boolean; x: number; y: number; dir: 1 | -1; at: number }
 const effects: Effect[] = []
-const fighterArt = (sheet: HTMLImageElement, n: Side) => () => (ready(sheet) ? (n ? iced(sheet) : sheet) : undefined)
-const spark = (x: number, y: number, colour: string, at: number) =>
-  effects.push({ art: () => (ready(sparks) ? tinted(sparks, colour) : undefined), cell: 16, frames: 6, ms: 360, scale: 6, x, y, dir: 1, at })
 let shakeUntil = 0
 
 /** Play the sound and spawn the effect for each event. */
 export const playEvents = (events: Fx[], now = performance.now()) => {
+  const spawn = (sheet: Sheet, e: Fx, dir: 1 | -1, ice = false) => effects.push({ sheet, ice, x: e.x, y: e.y, dir, at: now })
   for (const e of events) {
-    if (e.kind === 'special') {
-      play('special', 0.4)
-      const dir = e.dir ?? 1 // the flash starts at the left of its frame: put that on the hand
-      effects.push({ art: fighterArt(cast, e.fighter), cell: FX_CELL, frames: 5, ms: 250, scale: FX_SCALE, x: e.x + dir * (FX_CELL / 2 - 3) * FX_SCALE, y: e.y, dir, at: now })
-    } else if (e.kind === 'ko') play('ko')
-    else if (e.kind === 'block') { play('block'); spark(e.x, e.y, BLOCK_SPARK, now) }
-    else if (e.source === 'special') {
-      play('kick'); shakeUntil = now + 200
-      effects.push({ art: fighterArt(burst, e.fighter ? 0 : 1), cell: FX_CELL, frames: 8, ms: 530, scale: FX_SCALE, x: e.x, y: e.y, dir: 1, at: now })
-    } else { play(e.source === 'punch' ? 'punch' : 'kick'); spark(e.x, e.y, HIT_SPARK, now) }
+    if (e.kind === 'special') { play('special', 0.4); spawn(CAST, e, e.dir, e.fighter === 1) }
+    else if (e.kind === 'ko') play('ko')
+    else if (e.kind === 'block') { play('block'); spawn(BLOCK_HIT, e, e.dir) } // sparks fly back at the attacker
+    else if (e.source === 'special') { play('kick'); shakeUntil = now + 200; spawn(SPECIAL_HIT, e, 1, e.fighter === 0) } // thrower's colours
+    else if (e.source === 'punch') { play('punch'); spawn(PUNCH_HIT, e, e.dir === 1 ? -1 : 1) } // sprays into the Fighter hit
+    else { play('kick'); spawn(KICK_HIT, e, 1) }
   }
 }
 
@@ -133,15 +121,13 @@ export const drawProjectiles = (ctx: CanvasRenderingContext2D, m: Match) => {
 
 export const drawEffects = (ctx: CanvasRenderingContext2D, now = performance.now()) => {
   for (let i = effects.length - 1; i >= 0; i--) {
-    const e = effects[i]!, f = Math.floor(((now - e.at) / e.ms) * e.frames)
-    if (f >= e.frames) { effects.splice(i, 1); continue }
-    const art = e.art()
-    if (!art) continue
-    const size = e.cell * e.scale
+    const e = effects[i]!, s = e.sheet, f = Math.floor(((now - e.at) / s.ms) * s.frames)
+    if (f >= s.frames) { effects.splice(i, 1); continue }
+    if (!ready(s.img)) continue
     ctx.save()
     ctx.translate(e.x, GROUND - e.y)
     ctx.scale(e.dir, 1)
-    ctx.drawImage(art, f * e.cell, 0, e.cell, e.cell, -size / 2, -size / 2, size, size)
+    ctx.drawImage(e.ice ? iced(s.img) : s.img, f * s.w, 0, s.w, s.h, -s.ax * FX_SCALE, -s.ay * FX_SCALE, s.w * FX_SCALE, s.h * FX_SCALE)
     ctx.restore()
   }
 }
