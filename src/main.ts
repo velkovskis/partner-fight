@@ -3,15 +3,15 @@ import { openSession } from './net/session'
 import stefanUrl from '../assets/generated/stefan.png'
 import nocheUrl from '../assets/generated/noche.png'
 import { CELL, SCALE, SKINS, pose } from './skins'
-import { BODY_HALF_W, COOLDOWN_FRAMES, projectileBox, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, ROUNDS_TO_WIN, MAX_HP, STAGE_W, createMatch, hitbox, hurtHeight, step, type Fighter, type Input } from './sim/sim'
+import { NAMES, GROUND, W, H, VS_MS, drawPortrait, drawProjectiles, drawSparks, drawStage, drawVs, drawWin, handle } from './presentation'
+import { observe } from './events'
+import { BODY_HALF_W, COOLDOWN_FRAMES, DOWN, KICK, LEFT, PUNCH, RIGHT, SPECIAL, UP, ROUNDS_TO_WIN, MAX_HP, STAGE_W, createMatch, hitbox, hurtHeight, step, type Fighter, type Input, type Match } from './sim/sim'
 
 // `?local`: both Players on one keyboard. Online: each device reads only its own keyboard (either key set).
 const KEYS: Record<string, [0 | 1, Input]> = {
   KeyA: [0, LEFT], KeyD: [0, RIGHT], KeyW: [0, UP], KeyS: [0, DOWN], KeyF: [0, PUNCH], KeyG: [0, KICK], KeyH: [0, SPECIAL],
   ArrowLeft: [1, LEFT], ArrowRight: [1, RIGHT], ArrowUp: [1, UP], ArrowDown: [1, DOWN], KeyK: [1, PUNCH], KeyL: [1, KICK], Semicolon: [1, SPECIAL],
 }
-const NAMES = ['Stefan', 'Noche']
-const COLOURS = ['#4a7bd0', '#e8892b'] // projectile placeholders until a Special Move sprite exists
 const sheets = [stefanUrl, nocheUrl].map((src) => Object.assign(new Image(), { src }))
 let showBoxes = false // B toggles the hurtbox/hitbox overlay
 const held: [Input, Input] = [0, 0]
@@ -20,7 +20,6 @@ addEventListener('keyup', (e) => { const k = KEYS[e.code]; if (k) held[k[0]] &= 
 
 const ctx = (document.getElementById('game') as HTMLCanvasElement).getContext('2d')!
 ctx.imageSmoothingEnabled = false
-const W = 640, GROUND = 320
 let state = createMatch()
 
 const box = (x0: number, y0: number, y1: number, w: number, fill?: string, stroke?: string) => {
@@ -43,13 +42,13 @@ const drawFighter = (f: Fighter, n: 0 | 1) => {
 const centred = (t: string, y: number, size = 32) => { ctx.fillStyle = '#fff'; ctx.font = `bold ${size}px monospace`; ctx.textAlign = 'center'; ctx.fillText(t, W / 2, y) }
 
 const draw = () => {
-  ctx.fillStyle = '#223'; ctx.fillRect(0, 0, W, 360)
-  ctx.fillStyle = '#343'; ctx.fillRect(0, GROUND, W, 40)
+  drawStage(ctx)
   state.fighters.forEach((f, n) => drawFighter(f, n as 0 | 1))
-  ctx.globalAlpha = 1
-  for (const p of state.projectiles) { const b = projectileBox(p); box(b.x0, b.y0, b.y1, b.x1 - b.x0, COLOURS[p.owner]) }
+  drawProjectiles(ctx, state)
+  drawSparks(ctx)
   state.fighters.forEach((f, n) => {
-    const w = 250, x = n === 0 ? 20 : STAGE_W - 20 - w
+    const w = 220, x = n === 0 ? 76 : STAGE_W - 76 - w
+    drawPortrait(ctx, n as 0 | 1, n === 0 ? 12 : STAGE_W - 12 - 56, 12, 56)
     ctx.fillStyle = '#400'; ctx.fillRect(x, 30, w, 18)
     const fill = (w * f.hp) / MAX_HP
     ctx.fillStyle = '#e33'; ctx.fillRect(n === 0 ? x : x + w - fill, 30, fill, 18)
@@ -61,13 +60,7 @@ const draw = () => {
     for (let r = 0; r < ROUNDS_TO_WIN; r++) { ctx.fillStyle = r < state.wins[n]! ? '#fc0' : '#555'; ctx.fillRect(n === 0 ? x + r * 16 : x + w - 12 - r * 16, 54, 12, 12) }
   })
   if (state.phase === 'roundOver') centred('KO!', 150, 64)
-  if (state.phase === 'matchOver' && state.timer >= 60) {
-    const w = state.wins[0]! > state.wins[1]! ? 0 : 1
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(0, 0, W, 360)
-    centred(`${NAMES[w]} wins the Match`, 150, 40)
-    centred('Rematch: both Players press punch', 200, 20)
-    centred(`${state.rematch.filter(Boolean).length}/2 ready`, 230, 20)
-  }
+  if (state.phase === 'matchOver' && state.timer >= 60) drawWin(ctx, state)
 }
 
 // Wall-clock only drives how many fixed 60 Hz ticks to run; it never enters the sim.
@@ -81,28 +74,36 @@ const startOnline = () => {
   notice = 'Connecting…'; lockstep = undefined
   const s = openSession(params.get('room'), (tick) => console.error('desync at tick', tick))
   s.onShareLink = (url) => { console.log('share link', url); shareLink = url; notice = 'Share this link with your partner:' }
-  s.onStart = (l, side) => { lockstep = l; notice = ''; console.log(`Match start: side ${side}, Input Delay ${l.delay} frames`) }
+  s.onStart = (l, side) => { lockstep = l; notice = ''; vsUntil = performance.now() + VS_MS; console.log(`Match start: side ${side}, Input Delay ${l.delay} frames`) }
   // Hidden tabs get no rAF: advance on message arrival (paced by the visible peer) so it never stalls.
-  s.onRx = () => { if (document.hidden) while (lockstep?.advance(() => held[0] | held[1])) state = lockstep.match }
+  s.onRx = () => { if (document.hidden) while (lockstep?.advance(() => held[0] | held[1])) adopt(lockstep.match) }
   s.onLost = () => { lockstep = undefined; state = createMatch(); notice = 'Connection lost'; params.delete('room'); shareLink = ''; setTimeout(startOnline, 2000) }
 }
 if (!local) startOnline()
 
+// Every state change goes through here so sound/FX see it and a new Match (rematch) brings the versus screen back.
+const adopt = (next: Match) => {
+  handle(observe(state, next))
+  if (next.tick < state.tick) vsUntil = performance.now() + VS_MS
+  state = next
+}
+
 const drawNotice = () => {
-  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(0, 0, W, 360)
+  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(0, 0, W, H)
   centred(notice, 140, 24)
   if (shareLink) { centred(shareLink, 180, 14) }
 }
 
-let last = performance.now(), acc = 0
+let last = performance.now(), acc = 0, vsUntil = local ? last + VS_MS : 0 // the versus screen opens every Match (online: once connected)
 const frame = (now: number) => {
+  if (now < vsUntil) { last = now; acc = 0; drawVs(ctx); requestAnimationFrame(frame); return }
   acc = Math.min(acc + now - last, 250); last = now
   for (; acc >= TICK_MS; acc -= TICK_MS) {
-    if (local) state = step(state, held[0], held[1])
-    else if (lockstep) { if (!lockstep.advance(() => held[0] | held[1])) break; state = lockstep.match }
+    if (local) adopt(step(state, held[0], held[1]))
+    else if (lockstep) { if (!lockstep.advance(() => held[0] | held[1])) break; adopt(lockstep.match) }
   }
-  draw()
-  if (!local && notice) drawNotice()
+  if (now < vsUntil) drawVs(ctx)
+  else { draw(); if (!local && notice) drawNotice() }
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
