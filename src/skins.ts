@@ -1,6 +1,6 @@
 // Skins: which Pozac sprite frame a Fighter shows. Pure and render-only: the sim never sees it, so both
 // Fighters share identical hitboxes/hurtboxes whatever their art looks like (ADR 0003); only the Special Move differs per Fighter.
-import { ATTACKS, BLOCKSTUN, CINEMATIC_FRAMES, HITSTUN, HOOK, JUMP_KICK, JUMP_V, KICK, KNOCKDOWN_FRAMES, LEFT, LUNGE, METEOR, PUNCH, RIGHT, RUSH, SPIN_KICK, UPPERCUT, airborne, canBlock, type Fighter, type Input, type Match } from './sim/sim'
+import { ATTACKS, BLOCKSTUN, CINEMATIC_FRAMES, HITSTUN, HOOK, JUMP_KICK, JUMP_V, KICK, KNOCKDOWN_FRAMES, LEFT, LUNGE, METEOR, PUNCH, RIGHT, RUSH, SPIN_KICK, THROW, UPPERCUT, airborne, canBlock, type Fighter, type Input, type Match } from './sim/sim'
 
 export const CELL = 96 // source frame size; the sheets are 96x96 cells (row, col)
 export const SCALE = 2 // integer scale, nearest-neighbour
@@ -61,7 +61,7 @@ export const NOCHE: Skin = {
 export const SKINS: readonly [Skin, Skin] = [STEFAN, NOCHE]
 
 const FALL_TICKS = 24, GET_UP_TICKS = 30 // a knockdown: topple, lie still, then get up over its last ticks
-const ATTACK_ART = { [PUNCH]: 'punch', [KICK]: 'kick', [HOOK]: 'hook', [LUNGE]: 'lunge', [UPPERCUT]: 'uppercut', [SPIN_KICK]: 'spinKick', [JUMP_KICK]: 'jumpKick', [METEOR]: 'special', [RUSH]: 'special' } as const
+const ATTACK_ART = { [PUNCH]: 'punch', [KICK]: 'kick', [HOOK]: 'hook', [LUNGE]: 'lunge', [UPPERCUT]: 'uppercut', [SPIN_KICK]: 'spinKick', [JUMP_KICK]: 'jumpKick', [METEOR]: 'special', [RUSH]: 'special', [THROW]: 'hook' } as const // no throw art: the Hook's reach stands in
 
 export type Pose = { row: number; col: number; flip?: boolean } // flip: mirror the frame so it faces the way the Fighter does
 

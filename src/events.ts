@@ -1,6 +1,6 @@
 // Presentation events: what a viewer would see or hear between two sim states. Derived only by comparing
 // states, so the deterministic sim stays free of sound/FX concerns and both Players' devices can observe independently.
-import { BODY_HALF_W, HOOK, LUNGE, METEOR, PROJECTILE_SIZE, PROJECTILE_Y, RUSH, STAGE_W, STAND_H, PUNCH, UPPERCUT, type Match, type Side } from './sim/sim'
+import { BODY_HALF_W, HOOK, LUNGE, METEOR, PROJECTILE_SIZE, PROJECTILE_Y, RUSH, STAGE_W, STAND_H, PUNCH, THROW, UPPERCUT, type Match, type Side } from './sim/sim'
 
 export type Fx = {
   kind: 'cinematic' | 'special' | 'hit' | 'block' | 'ko' // cinematic: a Special Move's cinematic opens; special: it ends and the move is released
@@ -28,7 +28,7 @@ export const observe = (prev: Match, next: Match): Fx[] => {
     if (b.stun > a.stun || b.down > a.down) {
       const x = b.x + b.facing * BODY_HALF_W, y = b.y + CHEST // the front of the Fighter that was hit
       const melee = foe.attack && foe.attack !== METEOR && foe.attack !== RUSH && !projectileLanded(prev, next, foeSide)
-      const source = melee ? (foe.attack === PUNCH || foe.attack === HOOK || foe.attack === LUNGE || foe.attack === UPPERCUT ? 'punch' : 'kick') : 'special'
+      const source = melee ? (foe.attack === PUNCH || foe.attack === HOOK || foe.attack === LUNGE || foe.attack === UPPERCUT || foe.attack === THROW ? 'punch' : 'kick') : 'special'
       if (b.blocked) out.push({ kind: 'block', fighter: n, x, y, dir: b.facing })
       else out.push({ kind: 'hit', source, fighter: n, x, y, dir: b.facing })
     }

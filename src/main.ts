@@ -91,12 +91,14 @@ share.addEventListener('click', () => { share.select(); void navigator.clipboard
 
 const startOnline = () => {
   notice = 'Connecting…'; lockstep = undefined
-  const s = openConnection(params.get('room'), (tick) => console.error('desync at tick', tick))
+  const s = openConnection(params.get('room'), (tick) => { console.error('desync at tick', tick); s.close(); drop('Out of sync') })
   s.onShareLink = (url) => { share.value = url; share.hidden = false; notice = 'Share this link with your partner:' }
   s.onStart = (l, side) => { lockstep = l; notice = ''; share.hidden = true; vsUntil = performance.now() + VS_MS; console.log(`Match start: side ${side}, Input Delay ${l.delay} frames`) }
   // Hidden tabs get no rAF: advance on message arrival (paced by the visible peer) so it never stalls.
   s.onRx = () => { if (document.hidden) while (lockstep?.advance(() => held[0] | held[1])) adopt(lockstep.match) }
-  s.onLost = () => { lockstep = undefined; state = createMatch(); notice = 'Connection lost'; params.delete('room'); share.hidden = true; setTimeout(startOnline, 2000) }
+  s.onLost = () => drop('Connection lost')
+  // Each device simulates its own copy of the fight; once they differ there's no way back to one fight, so start over.
+  const drop = (why: string) => { lockstep = undefined; state = createMatch(); notice = `${why}. Reconnecting…`; params.delete('room'); share.hidden = true; setTimeout(startOnline, 2000) }
 }
 
 // Main menu opens the game; `?local` and an invite link (`?room=`) skip straight in.

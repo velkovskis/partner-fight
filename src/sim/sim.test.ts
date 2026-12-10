@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTACKS, BLOCK, CINEMATIC_FRAMES, HOOK, JUMP_KICK, KNOCKDOWN_FRAMES, LUNGE, METER_MAX, METER_PER_DAMAGE, PROJECTILE_DAMAGE, RUSH, SPECIAL, SPIN_KICK, UPPERCUT, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match, type Side } from './sim'
+import { ATTACKS, BLOCK, BUFFER_FRAMES, CINEMATIC_FRAMES, HOOK, JUMP_KICK, KNOCKDOWN_FRAMES, LUNGE, METER_MAX, METER_PER_DAMAGE, PROJECTILE_DAMAGE, RUSH, SPECIAL, SPIN_KICK, THROW, UPPERCUT, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match, type Side } from './sim'
 
 const run = (s: Match, n: number, i1 = 0, i2 = 0) => {
   for (let k = 0; k < n; k++) s = step(s, i1, i2)
@@ -69,8 +69,38 @@ describe('combat', () => {
   })
 
   it('a Fighter holding Block (and back) stays put', () => {
-    const s = run(duel(), 10, 0, BLOCK | RIGHT | UP | PUNCH) // P2 faces left; right is back
+    const s = run(duel(), 10, 0, BLOCK | RIGHT | UP) // P2 faces left; right is back
     expect(s.fighters[1]).toMatchObject({ x: 340, y: 0, attack: 0 })
+  })
+
+  it('holding Punch punches once; a press during recovery is buffered and fires when it ends, an earlier one is dropped', () => {
+    expect(run(duel(), 60, PUNCH, 0).fighters[1].hp).toBe(100 - ATTACKS[PUNCH].damage)
+    const { startup, active, recovery } = ATTACKS[PUNCH]
+    const pressAt = (left: number) => {
+      let s = step(duel(), PUNCH, 0)
+      while (s.hitstop > 0 || s.fighters[0].attackFrame < startup + active + recovery - left) s = step(s, 0, 0)
+      return run(step(s, PUNCH, 0), 40).fighters[1].hp
+    }
+    expect(pressAt(BUFFER_FRAMES - 2)).toBe(100 - 2 * ATTACKS[PUNCH].damage)
+    expect(pressAt(BUFFER_FRAMES + 4)).toBe(100 - ATTACKS[PUNCH].damage)
+  })
+
+  it('a hit freezes both Fighters for damage / 2 frames', () => {
+    let s = step(duel(), PUNCH, 0)
+    while (!s.fighters[1].stun) s = step(s, 0, 0)
+    expect(s.hitstop).toBe(ATTACKS[PUNCH].damage >> 1)
+    const frozen = run(s, s.hitstop, LEFT, RIGHT)
+    expect(frozen.fighters.map((f) => [f.x, f.attackFrame, f.stun])).toEqual(s.fighters.map((f) => [f.x, f.attackFrame, f.stun]))
+    expect(step(frozen, 0, 0).fighters[1].stun).toBe(s.fighters[1].stun - 1)
+  })
+
+  it('mashing Punch against a cornered Fighter is no infinite: the attacker is pushed out of reach', () => {
+    let s = createMatch()
+    s.fighters[0].x = 560; s.fighters[1].x = 620
+    for (let t = 0; t < 600; t++) s = step(s, t & 1 ? 0 : PUNCH, 0)
+    expect(s.phase).toBe('fight')
+    expect(s.fighters[1].hp).toBeGreaterThan(50)
+    expect(s.fighters[0].x).toBeLessThan(560)
   })
 
   it('crouching dodges a high attack (punch) but not a kick', () => {
@@ -114,7 +144,7 @@ describe('command moves', () => {
     while (!s.fighters[1].down) s = step(s, 0, 0)
     expect(s.fighters[0].x).toBeGreaterThan(300)
     expect(s.fighters[1].hp).toBe(100 - ATTACKS[UPPERCUT].damage)
-    s = run(s, 8)
+    s = run(s, s.hitstop + 8)
     expect(s.fighters[1].y).toBeGreaterThan(40)
     s = run(s, 25)
     expect(s.fighters[1]).toMatchObject({ y: 0, vy: 0 })
@@ -136,6 +166,14 @@ describe('command moves', () => {
   it('Block+forward guards and does not move', () => {
     const s = run(step(duel(), BLOCK | RIGHT, PUNCH), 6, BLOCK | RIGHT)
     expect(s.fighters[0]).toMatchObject({ x: 300 - 4, blocked: true })
+  })
+  it('Throw (Block+punch) beats Block and knocks down, but whiffs out of reach and against a jump', () => {
+    const tap = (s: Match, i2: number) => run(step(s, BLOCK | PUNCH, i2), 30, BLOCK, i2 & UP ? 0 : i2)
+    expect(tap(duel(), BLOCK).fighters[1]).toMatchObject({ hp: 100 - ATTACKS[THROW].damage, blocked: false })
+    expect(tap(duel(), BLOCK).fighters[1].down).toBeGreaterThan(0)
+    const far = duel(); far.fighters[1].x = 370
+    expect(tap(far, BLOCK).fighters[1].hp).toBe(100)
+    expect(tap(duel(), UP).fighters[1].hp).toBe(100)
   })
 })
 

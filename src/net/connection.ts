@@ -37,7 +37,7 @@ export const openConnection = (room: string | null, onDesync: (tick: number) => 
   let lockstep: Lockstep | undefined, attached = false
   let lost = false, lastRx = performance.now(), timer: ReturnType<typeof setInterval> | undefined
   const connection: Connection = {
-    close: () => { closed = true; clearInterval(timer); peer?.destroy() },
+    close: () => { closed = true; lost = true; clearInterval(timer); peer?.destroy() }, // a deliberate close reports no loss
   }
   const lose = () => { if (lost) return; lost = true; connection.close(); connection.onLost?.() }
   const attach = (conn: DataConnection, side: Side) => {
