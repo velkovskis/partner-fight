@@ -30,7 +30,7 @@ const ROUND_END_FRAMES = 120
 export const MATCH_END_FRAMES = 60 // rematch can't be accepted before the end screen has shown
 
 // The shared Moveset's attacks. Punch is high (above a crouching hurtbox), kick is mid (reaches a crouching Fighter).
-// Command attacks: forward+punch Lunge Punch, back+punch Hook, down+punch Uppercut, forward+kick Spin Kick, kick in the air Jump Kick, Block+punch Throw.
+// Command attacks: forward+punch Lunge Punch, back+punch Hook, down+punch Uppercut, forward+kick Spin Kick (Noche only; Stefan just kicks), kick in the air Jump Kick, Block+punch Throw.
 // box: starts `dx` in front of the Fighter, `w` wide, `y` above the feet, `h` tall. advance: px moved forward per tick until
 // the hitbox ends; hits: the active window splits into that many separate hits; knockdown: a clean hit floors the target;
 // launch: a clean hit throws the target up at this speed, and they fall into the knockdown; throw: can't be Blocked, and only
@@ -127,7 +127,7 @@ const readPresses = (f: Fighter, i: Input, frozen: boolean) => {
   else if (!frozen && f.bufferLeft > 0 && --f.bufferLeft === 0) f.buffered = 0
 }
 
-const control = (f: Fighter, i: Input) => {
+const control = (f: Fighter, i: Input, n: Side) => {
   if (f.down > 0) f.down--
   else if (f.stun > 0) f.stun--
   else if (f.attack) {
@@ -143,7 +143,7 @@ const control = (f: Fighter, i: Input) => {
       return
     }
     if (f.buffered & PUNCH) f.attack = f.crouch ? UPPERCUT : fwd ? LUNGE : back ? HOOK : PUNCH
-    else if (f.buffered & KICK) { if (!f.crouch) f.attack = fwd ? SPIN_KICK : KICK; f.buffered = 0 } // kicks are standing only; a crouching press is spent
+    else if (f.buffered & KICK) { if (!f.crouch) f.attack = fwd && n ? SPIN_KICK : KICK; f.buffered = 0 } // kicks are standing only; a crouching press is spent
     if (f.attack) { f.crouch = false; f.buffered = 0 }
     else if (i & UP) { f.vy = JUMP_V; f.vx = dir * WALK; f.crouch = false }
     else if (!f.crouch) f.x += dir * WALK
@@ -260,8 +260,8 @@ export const step = (prev: Match, p1: Input, p2: Input): Match => {
   if (fighting && (startSpecial(s, 0) || startSpecial(s, 1))) return s
   const inputs: [Input, Input] = fighting ? [p1, p2] : [0, 0]
   faceEachOther(fs)
-  control(fs[0], inputs[0])
-  control(fs[1], inputs[1])
+  control(fs[0], inputs[0], 0)
+  control(fs[1], inputs[1], 1)
   if (fighting) {
     moveProjectiles(s, inputs)
     resolveHits(s, inputs)

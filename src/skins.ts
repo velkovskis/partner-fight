@@ -15,7 +15,7 @@ export type Skin = {
   special: Attack // the Fighter's own Special Move
 }
 
-// Stefan's pack has no hook or second kick: his Hook is the Special Move's overhand throw, his Spin Kick his kick played twice.
+// Stefan's pack has no hook or second kick: his Hook is the Special Move's overhand throw. He has no Spin Kick (forward+kick is his plain kick), so that slot repeats his kick.
 export const STEFAN: Skin = {
   foot: 94,
   idle: { row: 0, frames: [0, 1, 2, 3, 4, 5, 6, 7] },
@@ -31,7 +31,7 @@ export const STEFAN: Skin = {
   hook: { row: 13, startup: [0, 1], active: [2, 3], recovery: [4, 5, 6] },
   lunge: { row: 3, startup: [0, 1], active: [2, 3], recovery: [4, 5] },
   uppercut: { row: 18, startup: [1], active: [2, 3], recovery: [4, 5] }, // uppercut.png, appended by tools/skins.py
-  spinKick: { row: 4, startup: [0, 1], active: [2, 3, 4, 2, 3], recovery: [4, 5, 6] },
+  spinKick: { row: 4, startup: [0, 1, 2], active: [3], recovery: [4, 5, 6] },
   jumpKick: { row: 5, startup: [4], active: [5, 6], recovery: [7] },
   charge: { row: 12, frames: [0, 3, 4, 3, 4, 3, 4, 3] }, // lifts the flame overhead
   special: { row: 13, startup: [], active: [], recovery: [2, 3, 4, 5, 6] }, // Meteor: the overhand throw

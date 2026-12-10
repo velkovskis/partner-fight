@@ -9,19 +9,20 @@ const duel = (gap = 40) => {
   return s
 }
 
-describe.each(SKINS)('Skin %#', (skin) => {
-  // [art, how to start it] for P1 facing right, out of range so nothing is hit and the whole swing plays
+describe.each(SKINS.map((skin, n) => [skin, n as 0 | 1] as const))('Skin %#', (skin, n) => {
+  // [art, how to start it] for the skin's own Fighter facing the foe, out of range so nothing is hit and the whole swing plays
   const attacks: [keyof Skin, Input[]][] = [
     ['punch', [PUNCH]], ['kick', [KICK]], ['hook', [LEFT | PUNCH]], ['lunge', [RIGHT | PUNCH]], ['uppercut', [DOWN | PUNCH]], ['spinKick', [RIGHT | KICK]], ['jumpKick', [UP, KICK]],
   ]
+  const mirror = (i: Input) => (n ? (i & ~(LEFT | RIGHT)) | (i & LEFT ? RIGHT : 0) | (i & RIGHT ? LEFT : 0) : i) // P2 faces left
   it.each(attacks)('shows the reaching frames exactly while the hitbox is live (%s)', (art, presses) => {
     const a = skin[art] as Skin['punch']
-    let s: Match = presses.reduce((m, i) => step(m, i, 0), duel(300))
+    let s: Match = presses.reduce((m, i) => (n ? step(m, 0, mirror(i)) : step(m, i, 0)), duel(300))
     const cols = new Set<number>()
-    for (let t = 0; t < 40 && s.fighters[0].attack; t++) {
-      const p = pose(skin, s.fighters[0], 0, s)
+    for (let t = 0; t < 40 && s.fighters[n].attack; t++) {
+      const p = pose(skin, s.fighters[n], 0, s)
       expect(p.row).toBe(a.row)
-      if (hitbox(s.fighters[0])) { expect(a.active).toContain(p.col); cols.add(p.col) }
+      if (hitbox(s.fighters[n])) { expect(a.active).toContain(p.col); cols.add(p.col) }
       s = step(s, 0, 0)
     }
     expect(cols.size).toBeGreaterThan(0)

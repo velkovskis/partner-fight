@@ -153,8 +153,9 @@ describe('command moves', () => {
     expect(tap(air, DOWN | PUNCH, 0, 10).fighters[1].hp).toBe(100 - ATTACKS[UPPERCUT].damage)
     expect(tap(duel(), DOWN | KICK).fighters[1].hp).toBe(100)
   })
-  it('Spin Kick (forward+kick) hits twice', () => {
-    expect(tap(duel(), RIGHT | KICK).fighters[1].hp).toBe(100 - 2 * ATTACKS[SPIN_KICK].damage)
+  it('Spin Kick (forward+kick) hits twice for Noche; Stefan just kicks', () => {
+    expect(tap(duel(), 0, LEFT | KICK).fighters[0].hp).toBe(100 - 2 * ATTACKS[SPIN_KICK].damage)
+    expect(tap(duel(), RIGHT | KICK).fighters[1].hp).toBe(100 - ATTACKS[KICK].damage)
   })
   it('Jump Kick hits a crouching Fighter, knocks down, and ends on landing', () => {
     let s = step(duel(), UP, DOWN)
