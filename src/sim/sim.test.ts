@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTACKS, BLOCK, CINEMATIC_FRAMES, DASH_FRAMES, HOOK, JUMP_KICK, KNOCKDOWN_FRAMES, LUNGE, METER_MAX, METER_PER_DAMAGE, PROJECTILE_DAMAGE, RUSH, SPECIAL, SPIN_KICK, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match, type Side } from './sim'
+import { ATTACKS, BLOCK, CINEMATIC_FRAMES, HOOK, JUMP_KICK, KNOCKDOWN_FRAMES, LUNGE, METER_MAX, METER_PER_DAMAGE, PROJECTILE_DAMAGE, RUSH, SPECIAL, SPIN_KICK, UPPERCUT, DOWN, KICK, LEFT, PUNCH, RIGHT, UP, createMatch, hashState, step, type Match, type Side } from './sim'
 
 const run = (s: Match, n: number, i1 = 0, i2 = 0) => {
   for (let k = 0; k < n; k++) s = step(s, i1, i2)
@@ -87,24 +87,41 @@ describe('combat', () => {
 
 describe('command moves', () => {
   const tap = (s: Match, i1: number, i2 = 0, n = 40) => run(step(s, i1, i2), n, 0, i2)
-  it('Lunge Punch (forward+punch) reaches past the jab and knocks down; a floored Fighter cannot be hit and gets up', () => {
+  it('Lunge Punch (forward+punch) reaches past the jab and only staggers', () => {
     const far = () => { const s = duel(); s.fighters[1].x = 400; return s }
     expect(tap(far(), PUNCH).fighters[1].hp).toBe(100)
-    let s = run(step(far(), RIGHT | PUNCH, 0), 20)
-    expect(s.fighters[1]).toMatchObject({ hp: 100 - ATTACKS[LUNGE].damage, stun: 0 })
-    expect(s.fighters[1].down).toBeGreaterThan(0)
+    const s = run(step(far(), RIGHT | PUNCH, 0), 12)
+    expect(s.fighters[1]).toMatchObject({ hp: 100 - ATTACKS[LUNGE].damage, down: 0 })
+    expect(s.fighters[1].stun).toBeGreaterThan(0)
+  })
+  it('a floored Fighter cannot be hit and gets up', () => {
+    let s = tap(duel(), DOWN | PUNCH, 0, 40) // Uppercut, launched and landed
     s.fighters[0].x = s.fighters[1].x - 40
-    s = run(s, 30, PUNCH, 0) // jabs while she is down
-    expect(s.fighters[1].hp).toBe(100 - ATTACKS[LUNGE].damage)
+    s = run(s, 15, PUNCH, 0) // jabs while she is down
+    expect(s.fighters[1].hp).toBe(100 - ATTACKS[UPPERCUT].damage)
     s = run(s, KNOCKDOWN_FRAMES)
     expect(s.fighters[1].down).toBe(0)
   })
-  it('a Blocked Lunge Punch does not knock down', () => {
-    const s = duel(); s.fighters[1].x = 400
-    expect(run(step(s, RIGHT | PUNCH, BLOCK), 20, 0, BLOCK).fighters[1]).toMatchObject({ down: 0, blocked: true })
+  it('a Blocked Uppercut does not knock down', () => {
+    expect(run(step(duel(), DOWN | PUNCH, BLOCK), 20, 0, BLOCK).fighters[1]).toMatchObject({ down: 0, blocked: true })
   })
   it('Hook (back+punch) lands once', () => {
     expect(tap(duel(), LEFT | PUNCH).fighters[1].hp).toBe(100 - ATTACKS[HOOK].damage)
+  })
+  it('Uppercut (down+punch) steps in and launches, the target falls into the knockdown; also hits a jumping Fighter; a crouching kick does nothing', () => {
+    const far = duel(); far.fighters[1].x = 360 // beyond its reach standing still
+    let s = step(far, DOWN | PUNCH, 0)
+    while (!s.fighters[1].down) s = step(s, 0, 0)
+    expect(s.fighters[0].x).toBeGreaterThan(300)
+    expect(s.fighters[1].hp).toBe(100 - ATTACKS[UPPERCUT].damage)
+    s = run(s, 8)
+    expect(s.fighters[1].y).toBeGreaterThan(40)
+    s = run(s, 25)
+    expect(s.fighters[1]).toMatchObject({ y: 0, vy: 0 })
+    expect(s.fighters[1].down).toBeGreaterThan(0)
+    const air = run(step(duel(), 0, UP), 4) // she is rising
+    expect(tap(air, DOWN | PUNCH, 0, 10).fighters[1].hp).toBe(100 - ATTACKS[UPPERCUT].damage)
+    expect(tap(duel(), DOWN | KICK).fighters[1].hp).toBe(100)
   })
   it('Spin Kick (forward+kick) hits twice', () => {
     expect(tap(duel(), RIGHT | KICK).fighters[1].hp).toBe(100 - 2 * ATTACKS[SPIN_KICK].damage)
@@ -116,11 +133,9 @@ describe('command moves', () => {
     expect(s.fighters[1].down).toBeGreaterThan(0)
     expect(s.fighters[0].attack).toBe(0)
   })
-  it('Block+forward dashes forward and does not guard', () => {
-    const s = run(step(createMatch(), BLOCK | RIGHT, 0), DASH_FRAMES + 5)
-    expect(s.fighters[0].x).toBe(160 + DASH_FRAMES * 6)
-    const into = duel(); into.fighters[1].x = 400
-    expect(run(step(into, BLOCK | RIGHT, PUNCH), 20, BLOCK).fighters[0]).toMatchObject({ hp: 100 - ATTACKS[PUNCH].damage, blocked: false })
+  it('Block+forward guards and does not move', () => {
+    const s = run(step(duel(), BLOCK | RIGHT, PUNCH), 6, BLOCK | RIGHT)
+    expect(s.fighters[0]).toMatchObject({ x: 300 - 4, blocked: true })
   })
 })
 

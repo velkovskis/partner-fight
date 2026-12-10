@@ -10,6 +10,7 @@ never committed; they are placed on the build machine and the generated Skins ar
 | --- | --- | --- |
 | Pozac, "Street Brawler Character" (`Player.rar`), tile sheet `Player 96X96 (1).png` | Stefan's Skin, recoloured (hair, trousers) | Pozac commercial licence: use and modify in games, no redistribution |
 | Pozac, "Street Brawler Character Girl – 2D Beat 'Em Up Character Pack", tile sheet `Player 96X96 (1).png` | Noche's Skin, recoloured (hair, jacket, crop top, skirt and flowers, boots) | Pozac commercial licence: use and modify in games, no redistribution |
+| `uppercut.png` in each pack folder, a row of six already-recoloured frames drawn from the Pozac bodies | Both Skins' Uppercut, appended as the last sheet row | Pozac commercial licence: use and modify in games, no redistribution |
 
 No frame of either body is AI-generated; the only edits are colour swaps and Noche's single-pixel skirt flowers.
 

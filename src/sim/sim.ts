@@ -19,8 +19,6 @@ const WALK = 3, GRAVITY = 1
 export const HITSTUN = 18, BLOCKSTUN = 10
 const KNOCK = 6, BLOCK_KNOCK = 4
 export const KNOCKDOWN_FRAMES = 60 // on the floor (fall, lie, get up); no hurtbox meanwhile
-export const DASH_FRAMES = 14
-const DASH_SPEED = 6
 // Special Move: each Fighter has their own, bought with a full Special Bar that fills as the Fighter lands and takes hits.
 // It opens with a cinematic that freezes the fight; when that ends Stefan throws his Meteor (a heavy projectile) and
 // Noche starts her Frost Rush (a charge across the stage). A clean hit from either knocks down.
@@ -30,20 +28,23 @@ const ROUND_END_FRAMES = 120
 export const MATCH_END_FRAMES = 60 // rematch can't be accepted before the end screen has shown
 
 // The shared Moveset's attacks. Punch is high (above a crouching hurtbox), kick is mid (reaches a crouching Fighter).
-// Command attacks: forward+punch Lunge Punch, back+punch Hook, forward+kick Spin Kick, kick in the air Jump Kick.
+// Command attacks: forward+punch Lunge Punch, back+punch Hook, down+punch Uppercut, forward+kick Spin Kick, kick in the air Jump Kick.
 // box: starts `dx` in front of the Fighter, `w` wide, `y` above the feet, `h` tall. advance: px moved forward per tick until
-// the hitbox ends; hits: the active window splits into that many separate hits; knockdown: a clean hit floors the target.
-export const HOOK = 1, LUNGE = 2, SPIN_KICK = 3, JUMP_KICK = 4, METEOR = 5, RUSH = 6 // attack ids beyond the PUNCH/KICK buttons
-type AttackKey = typeof PUNCH | typeof KICK | typeof HOOK | typeof LUNGE | typeof SPIN_KICK | typeof JUMP_KICK | typeof METEOR | typeof RUSH
+// the hitbox ends; hits: the active window splits into that many separate hits; knockdown: a clean hit floors the target;
+// launch: a clean hit throws the target up at this speed, and they fall into the knockdown.
+export const HOOK = 1, LUNGE = 2, SPIN_KICK = 3, JUMP_KICK = 4, METEOR = 5, RUSH = 6, UPPERCUT = 7 // attack ids beyond the PUNCH/KICK buttons
+type AttackKey = typeof PUNCH | typeof KICK | typeof HOOK | typeof LUNGE | typeof SPIN_KICK | typeof JUMP_KICK | typeof METEOR | typeof RUSH | typeof UPPERCUT
 type Attack = {
   startup: number; active: number; recovery: number; damage: number; box: { dx: number; w: number; y: number; h: number }
-  advance?: number; hits?: number; knockdown?: true
+  advance?: number; hits?: number; knockdown?: true; launch?: number
 }
 export const ATTACKS: Readonly<Record<AttackKey, Attack>> = {
   [PUNCH]: { startup: 5, active: 3, recovery: 8, damage: 8, box: { dx: 20, w: 38, y: 52, h: 22 } },
   [KICK]: { startup: 8, active: 4, recovery: 14, damage: 12, box: { dx: 20, w: 48, y: 24, h: 34 } },
   [HOOK]: { startup: 7, active: 3, recovery: 12, damage: 11, box: { dx: 18, w: 34, y: 52, h: 26 } },
-  [LUNGE]: { startup: 8, active: 4, recovery: 16, damage: 12, box: { dx: 20, w: 44, y: 50, h: 22 }, advance: 3, knockdown: true },
+  [LUNGE]: { startup: 8, active: 4, recovery: 16, damage: 12, box: { dx: 20, w: 44, y: 50, h: 22 }, advance: 3 },
+  // from a crouch, stepping in; the tall box reaches over the head, so it also catches a jumping Fighter
+  [UPPERCUT]: { startup: 6, active: 4, recovery: 18, damage: 13, box: { dx: 8, w: 30, y: 40, h: 80 }, advance: 3, knockdown: true, launch: 12 },
   [SPIN_KICK]: { startup: 8, active: 14, recovery: 14, damage: 7, box: { dx: 18, w: 50, y: 26, h: 32 }, hits: 2 },
   // recovery outlasts any jump: the kick ends on landing, so one per jump
   [JUMP_KICK]: { startup: 3, active: 10, recovery: 40, damage: 12, box: { dx: 6, w: 42, y: 0, h: 34 }, knockdown: true },
@@ -64,7 +65,6 @@ export type Fighter = {
   blocked: boolean // current stun came from a Block
   meter: number // Special Bar: full at METER_MAX, emptied by the Special Move
   down: number // frames left on the floor after a knockdown
-  dash: number // frames left in a dash
 }
 export type Projectile = { x: number; y: number; vx: number; owner: Side }
 export type Match = {
@@ -81,7 +81,7 @@ export type Match = {
 
 const newFighter = (x: number, facing: 1 | -1): Fighter => ({
   x, y: 0, vx: 0, vy: 0, hp: MAX_HP, facing, crouch: false,
-  attack: 0, attackFrame: 0, attackHit: false, stun: 0, blocked: false, meter: 0, down: 0, dash: 0,
+  attack: 0, attackFrame: 0, attackHit: false, stun: 0, blocked: false, meter: 0, down: 0,
 })
 const newFighters = (): [Fighter, Fighter] => [newFighter(160, 1), newFighter(480, -1)]
 
@@ -106,7 +106,7 @@ export const hitbox = (f: Fighter): Rect | null => {
 export const projectileBox = (p: Projectile): Rect => ({ x0: p.x - (PROJECTILE_SIZE >> 1), x1: p.x + (PROJECTILE_SIZE >> 1), y0: p.y, y1: p.y + PROJECTILE_SIZE })
 const overlap = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 
-export const canBlock = (f: Fighter, i: Input) => !airborne(f) && !f.attack && f.stun === 0 && !f.down && !f.dash && (i & BLOCK) !== 0
+export const canBlock = (f: Fighter, i: Input) => !airborne(f) && !f.attack && f.stun === 0 && !f.down && (i & BLOCK) !== 0
 
 const endAttack = (f: Fighter) => { f.attack = 0; f.attackFrame = 0; f.attackHit = false }
 
@@ -118,16 +118,12 @@ const control = (f: Fighter, i: Input) => {
     if (a.advance && t < a.active && !f.attackHit) f.x += f.facing * a.advance // stops where it connects
     if (a.hits && t > 0 && t < a.active && t % Math.floor(a.active / a.hits) === 0) f.attackHit = false // next hit of a multi-hit
     if (t >= a.active + a.recovery) endAttack(f)
-  } else if (f.dash > 0) {
-    f.dash--
-    f.x += f.facing * DASH_SPEED
   } else if (!airborne(f)) {
     f.crouch = (i & DOWN) !== 0
     const dir = (i & RIGHT ? 1 : 0) - (i & LEFT ? 1 : 0), fwd = dir === f.facing, back = dir === -f.facing
-    if (i & BLOCK) { if (fwd) { f.dash = DASH_FRAMES; f.crouch = false } return } // guarding stands still; Block+forward dashes
-    if (i & PUNCH) f.attack = fwd ? LUNGE : back ? HOOK : PUNCH
-    else if (i & KICK) f.attack = fwd ? SPIN_KICK : KICK
-    if (f.attack && f.crouch) f.attack = 0 // attacks are standing only
+    if (i & BLOCK) return // guarding stands still
+    if (i & PUNCH) f.attack = f.crouch ? UPPERCUT : fwd ? LUNGE : back ? HOOK : PUNCH
+    else if (i & KICK && !f.crouch) f.attack = fwd ? SPIN_KICK : KICK // kicks are standing only
     if (f.attack) f.crouch = false
     else if (i & UP) { f.vy = JUMP_V; f.vx = dir * WALK; f.crouch = false }
     else if (!f.crouch) f.x += dir * WALK
@@ -143,7 +139,7 @@ const control = (f: Fighter, i: Input) => {
 /** Open the Special Move cinematic if the Fighter is idle on the ground with a full Special Bar. */
 const startSpecial = (s: Match, n: Side, i: Input) => {
   const f = s.fighters[n]
-  if (!(i & SPECIAL) || f.meter < METER_MAX || f.attack || f.stun > 0 || f.down > 0 || f.dash > 0 || airborne(f)) return false
+  if (!(i & SPECIAL) || f.meter < METER_MAX || f.attack || f.stun > 0 || f.down > 0 || airborne(f)) return false
   f.meter = 0; f.crouch = false
   s.phase = 'cinematic'; s.timer = 0; s.caster = n
   return true
@@ -159,15 +155,16 @@ const releaseSpecial = (s: Match) => {
 
 /** Damage, stun and knockback (`dir`: +1 pushes right) for a hit that connects, or is Blocked; a clean `knockdown` hit floors the target.
  *  The damage dealt fills the Special Bar of the target and of the attacker `by` (null for a Special Move, which fills only the target's). */
-const applyHit = (t: Fighter, by: Fighter | null, damage: number, blocked: boolean, dir: 1 | -1, knockdown = false) => {
+const applyHit = (t: Fighter, by: Fighter | null, damage: number, blocked: boolean, dir: 1 | -1, knockdown = false, launch = 0) => {
   const dealt = blocked ? damage >> 2 : damage
   t.hp = Math.max(0, t.hp - dealt)
   for (const f of by ? [t, by] : [t]) f.meter = Math.min(METER_MAX, f.meter + METER_PER_DAMAGE * dealt)
   t.down = knockdown && !blocked ? KNOCKDOWN_FRAMES : 0
   t.stun = t.down ? 0 : blocked ? BLOCKSTUN : HITSTUN
   t.blocked = blocked
-  endAttack(t); t.crouch = false; t.dash = 0
+  endAttack(t); t.crouch = false
   t.x += dir * (blocked ? BLOCK_KNOCK : KNOCK)
+  if (t.down && launch) { t.vy = launch; t.vx = dir * 2 } // flies up and back, lands still floored
 }
 
 const moveProjectiles = (s: Match, inputs: [Input, Input]) => {
@@ -194,7 +191,7 @@ const resolveHits = (fs: [Fighter, Fighter], inputs: [Input, Input]) => {
     if (!hit) continue
     const atk = fs[a], t = fs[a ? 0 : 1]
     atk.attackHit = true
-    applyHit(t, hit === ATTACKS[RUSH] ? null : atk, hit.damage, blocks[a ? 0 : 1]!, t.x >= atk.x ? 1 : -1, hit.knockdown)
+    applyHit(t, hit === ATTACKS[RUSH] ? null : atk, hit.damage, blocks[a ? 0 : 1]!, t.x >= atk.x ? 1 : -1, hit.knockdown, hit.launch)
   }
 }
 
@@ -212,7 +209,7 @@ const separate = (fs: [Fighter, Fighter]) => {
 const faceEachOther = (fs: [Fighter, Fighter]) => {
   for (const f of fs) {
     const o = fs[f === fs[0] ? 1 : 0]
-    if (!airborne(f) && !f.attack && f.stun === 0 && !f.down && !f.dash && f.x !== o.x) f.facing = o.x > f.x ? 1 : -1
+    if (!airborne(f) && !f.attack && f.stun === 0 && !f.down && f.x !== o.x) f.facing = o.x > f.x ? 1 : -1
   }
 }
 

@@ -8,6 +8,7 @@ keep the 96x96 cell layout of the source sheets and are gitignored too (ADR 0003
 Both packs are palette-limited (19 exact colours each), so recolouring is an exact-colour map.
 Colours shared between body parts are split by region (neighbour majority / connected parts).
 --contact also writes assets/generated/contact.png (idle frames of the original and the Skin) for a visual check.
+Each assets/vendor/pozac/<name>/uppercut.png (a row of already-skinned 96x96 frames) is appended as the sheet's last row.
 """
 import sys
 from collections import Counter
@@ -196,7 +197,11 @@ def main(argv):
         if not src.exists():
             sys.exit(f"missing {src}: Pozac packs go in assets/vendor/pozac/ (see CREDITS.md)")
         orig, skin = build_sheet(name, src)
-        skin.save(OUT / f"{name}.png")
+        extra = Image.open(VENDOR / name / "uppercut.png").convert("RGBA")
+        full = Image.new("RGBA", (skin.width, skin.height + CELL))
+        full.paste(skin)
+        full.paste(extra, (0, skin.height))
+        full.save(OUT / f"{name}.png")
         contact.append((orig, skin))
     if "--contact" in argv:  # rows: Stefan original, Stefan Skin, Noche original, Noche Skin
         picks, sc = ((0, 0), (2, 3), (4, 3), (7, 1), (12, 1), (16, 0), (9, 2)), 3

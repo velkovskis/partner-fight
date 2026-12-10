@@ -23,7 +23,7 @@ A larger pixel-art picture of a **Player**'s face, shown beside the health bar a
 _Avoid_: Avatar, headshot, profile picture
 
 **Moveset**:
-The complete set of actions a **Fighter** can perform: walk, dash (Block+forward), crouch, jump, punch, kick, Hook (back+punch), Lunge Punch (forward+punch), Spin Kick (forward+kick, two hits), Jump Kick (kick in the air), **Block** and **Special Move**. A clean Lunge Punch or Jump Kick knocks the target down; while down a **Fighter** cannot be hit, then gets up.
+The complete set of actions a **Fighter** can perform: walk, crouch, jump, punch, kick, Hook (back+punch), Lunge Punch (forward+punch), Uppercut (crouch+punch), Spin Kick (forward+kick, two hits), Jump Kick (kick in the air), **Block** and **Special Move**. A clean Uppercut or Jump Kick knocks the target down (an Uppercut first throws them into the air); while down a **Fighter** cannot be hit, then gets up.
 _Avoid_: Abilities, kit
 
 ### Combat
